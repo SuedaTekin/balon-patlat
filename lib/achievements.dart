@@ -119,6 +119,16 @@ final achievements = <Achievement>[
     reward: const Reward(coins: 300, boosters: {Booster.fire: 1}),
   ),
   Achievement(
+    id: 'boss3',
+    title: 'Patron Avcısı',
+    desc: '3 patron balonu yen',
+    icon: Icons.military_tech_rounded,
+    color: Color(0xFFFF8A1F),
+    target: 3,
+    value: () => Progress.life('boss'),
+    reward: const Reward(coins: 1000, boosters: {Booster.laser: 1}),
+  ),
+  Achievement(
     id: 'endless10k',
     title: 'Sonsuzluğa Adım',
     desc: 'Sonsuz Mod\'da 10.000 puan yap',

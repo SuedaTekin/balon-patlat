@@ -19,6 +19,12 @@ Balon Patlat; nişan al, at ve aynı renkten en az 3 balonu birleştirip patlat!
 🐣 YAVRU KURTARMA BÖLÜMLERİ
 Balonlara hapsolmuş sevimli yavruları kurtar! Yanlarındaki balonları patlat ya da düşür, hepsi uçup gitsin.
 
+👑 PATRON BÖLÜMLERİ
+Her 50 bölümde bir dev Patron Balon seni bekliyor! Patlattığın her balon ona vurur; yanındakiler iki kat. Acele et, patron sürekli yeni balon çağırıyor!
+
+⛓️ ZİNCİRLİ BALONLAR
+Tavana zincirli balonlar düşmez ve tuttuklarını da bırakmaz. Zinciri kopar, sonra hepsini aşağı indir!
+
 🎁 YILDIZ SANDIĞI
 Her yeni yıldız sandığı doldurur; 20 yıldızda aç, altın, güçlendirici ve sonsuz can kazan.
 
@@ -43,6 +49,9 @@ Her hafta yeni bir yarış! Elmas lige yüksel, genel sıralamada zirveye çık.
 ☁️ BULUT KAYIT
 İlerlemen otomatik yedeklenir; hesabını güvenceye al, cihaz değiştirsen de kaldığın yerden devam et.
 
+👁️ HERKES İÇİN
+Renk körü modu ile her rengin kendi şekli var; ilk oyunda adım adım öğretici, yeni balonlarda kısa tanıtım kartları.
+
 Ücretsiz oyna! Oyun isteğe bağlı uygulama içi satın almalar ve ödüllü reklamlar içerir.
 
 **Kategori:** Oyun → Bulmaca
@@ -58,7 +67,7 @@ Her hafta yeni bir yarış! Elmas lige yüksel, genel sıralamada zirveye çık.
 2. Uygulama oluştur → paket adı `com.balon.balon_patlat`.
 3. **İmzalı paket:** PowerShell'de
    ```
-   $env:BALON_PLAY_SIGN='1'; flutter build appbundle --release
+   $env:BALON_PLAY_SIGN='1'; flutter build appbundle --release --no-tree-shake-icons
    ```
    → `build/app/outputs/bundle/release/app-release.aab`.
    Yükleme anahtarı: `android/upload-keystore.jks` + `android/key.properties` (git'e girmez, **yedekle!**). Play App Signing'i açık bırak.

@@ -10,11 +10,13 @@ import 'cloud/cloud.dart';
 import 'home.dart';
 import 'progress.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await Progress.load();
+  await Tips.load();
   await Cloud.init();
   // sesler arka planda yüklenir; açılışı bekletmez
   Sfx.playMusic('menu');

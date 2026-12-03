@@ -400,3 +400,60 @@ BoxDecoration glassCard({double radius = 28, Color? border}) => BoxDecoration(
     width: 1,
   ),
 );
+
+/// Renk körü modu: balon renginin üstüne ayırt edici bir şekil çizer
+/// (0 daire, 1 üçgen, 2 kare, 3 baklava, 4 yıldız, 5 artı).
+void drawColorMark(Canvas canvas, Offset c, double radius, int color) {
+  final s = radius * 0.4;
+  var path = Path();
+  switch (color % 6) {
+    case 0:
+      path.addOval(Rect.fromCircle(center: c, radius: s * 0.8));
+    case 1:
+      path
+        ..moveTo(c.dx, c.dy - s)
+        ..lineTo(c.dx + s * 0.95, c.dy + s * 0.7)
+        ..lineTo(c.dx - s * 0.95, c.dy + s * 0.7)
+        ..close();
+    case 2:
+      path.addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: c, width: s * 1.5, height: s * 1.5),
+          Radius.circular(s * 0.18),
+        ),
+      );
+    case 3:
+      path
+        ..moveTo(c.dx, c.dy - s * 1.05)
+        ..lineTo(c.dx + s * 0.8, c.dy)
+        ..lineTo(c.dx, c.dy + s * 1.05)
+        ..lineTo(c.dx - s * 0.8, c.dy)
+        ..close();
+    case 4:
+      for (var i = 0; i < 10; i++) {
+        final a = -pi / 2 + i * pi / 5;
+        final rr = i.isEven ? s * 1.05 : s * 0.45;
+        final p = c + Offset(cos(a), sin(a)) * rr;
+        i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+      }
+      path.close();
+    default:
+      final w = s * 0.36;
+      path = Path.combine(
+        PathOperation.union,
+        Path()
+          ..addRect(Rect.fromCenter(center: c, width: s * 1.7, height: w * 2)),
+        Path()
+          ..addRect(Rect.fromCenter(center: c, width: w * 2, height: s * 1.7)),
+      );
+  }
+  canvas.drawPath(
+    path,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.14
+      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0x99000000),
+  );
+  canvas.drawPath(path, Paint()..color = Colors.white.withValues(alpha: 0.92));
+}

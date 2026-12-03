@@ -11,6 +11,7 @@ import 'progress.dart';
 import 'settings.dart';
 import 'skins.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 import 'widgets.dart';
 
 const _boosterKind = {
@@ -86,19 +87,22 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _updateHint(double dt) {
+    // öğreticinin ilk adımında el hemen (ayardan bağımsız) gösterilir
+    final tutAim = _tut == TutStep.aim;
     final idle =
         game.state == GameState.playing &&
         game.ballPos == null &&
         !game.aiming &&
         !_paused &&
-        _intro == null &&
-        Sfx.hints;
+        _tips.isEmpty &&
+        (_intro == null || tutAim) &&
+        (Sfx.hints || tutAim);
     if (!idle) {
       if (game.ballPos != null || game.aiming) _resetIdle();
       return;
     }
     _idle += dt;
-    if (_idle >= hintDelay && !_hintTried) {
+    if (_idle >= (tutAim ? 0.5 : hintDelay) && !_hintTried) {
       _hintTried = true;
       game.hintAngle = game.bestAim();
     }
@@ -149,67 +153,64 @@ class _GameScreenState extends State<GameScreen>
                   'Rekorunu kır!',
               const Color(0xFFA25CFF),
             )
-            : _introFor(widget.level);
-    if (_intro != null) {
-      Future.delayed(const Duration(milliseconds: 2600), () {
-        if (mounted) setState(() => _intro = null);
-      });
+            : (widget.daily ? null : _introFor(widget.level));
+    if (!widget.daily &&
+        !widget.endless &&
+        widget.level == 1 &&
+        Progress.unlocked <= 1 &&
+        !Tips.has(Tips.tutorial)) {
+      _tut = TutStep.aim;
     }
   }
 
-  /// Bölüm başında gösterilen kısa tanıtım: yeni taş balon ya da zor bölüm.
+  /// Bölüm başında gösterilen kısa tanıtım: kurtarma, patron ya da zor
+  /// bölüm. (Yeni balon türleri ilk görüldüğünde [TipCard] ile anlatılır.)
   (String, String, Color)? _intro;
+
+  /// Tanıtım yazısının kalan süresi (kartlar kapanınca saymaya başlar).
+  double _introLeft = 2.6;
+
+  /// Henüz tanıtılmamış, bu bölümde bulunan balon türleri (oyun durur).
+  List<BubbleTip> _tips = [];
+
+  /// Kart ve öğretici animasyonları için oyundan bağımsız saat.
+  double _clock = 0;
+
+  /// İlk oyun öğreticisi: adım, adımdaki atış sayısı, son adımın süresi.
+  TutStep? _tut;
+  int _tutShots = 0;
+  double _tutT = 0;
+
+  void _finishTutorial() {
+    _tut = null;
+    Tips.mark(Tips.tutorial);
+  }
+
+  void _tutOnShot() {
+    if (_tut == TutStep.aim) {
+      _tut = TutStep.swap;
+    } else if (_tut == TutStep.swap && ++_tutShots >= 2) {
+      _tut = TutStep.match;
+      _tutT = 0;
+    }
+  }
 
   static (String, String, Color)? _introFor(int level) {
     final cfg = LevelConfig.forLevel(level);
-    if (level == 5) {
+    if (cfg.boss) {
       return (
-        'YENİ: ALTIN BALON',
-        'Yanındaki balonu patlat, altın balon sana +$goldCoins altın versin!',
-        const Color(0xFFFFC21A),
-      );
-    }
-    if (level == 12) {
-      return (
-        'YENİ: BOMBA BALON',
-        'Yanındaki bir balonu patlat, bomba çevresini havaya uçursun!',
-        const Color(0xFFFF4D4D),
-      );
-    }
-    if (level == 21) {
-      return (
-        'YENİ: TAŞ BALON',
-        'Taşlar patlamaz! Altındakileri koparıp düşür ya da Ateş ve Lazer ile kır.',
-        const Color(0xFF9AA3B5),
-      );
-    }
-    if (level == 70) {
-      return (
-        'YENİ: VİRÜS BALON',
-        'Iska attıkça virüs yayılır! Yanındaki balonu patlatıp hemen yok et.',
-        const Color(0xFF5BE04A),
-      );
-    }
-    if (level == 100) {
-      return (
-        'YENİ: BUKALEMUN BALON',
-        'Her atıştan sonra renk değiştirir. Doğru anı kolla!',
-        const Color(0xFFFF8FD8),
+        'PATRON BÖLÜMÜ',
+        'Patronun ${cfg.bossHp} canı var! Yanındaki balonlar iki kat vurur — '
+            'ilk galibiyette +${cfg.bonusCoins} altın!',
+        kindColor(cfg.kind),
       );
     }
     if (cfg.rescue) {
       return (
-        level == 18 ? 'YENİ: YAVRU KURTARMA' : 'KURTARMA BÖLÜMÜ',
+        'KURTARMA BÖLÜMÜ',
         '${cfg.chickCount} yavru balonlara hapsolmuş! Yanlarındaki balonu '
             'patlat ya da düşür. Tüm ızgarayı temizlemen gerekmez!',
         const Color(0xFFFFD83D),
-      );
-    }
-    if (level == 40) {
-      return (
-        'YENİ: BUZ BALON',
-        'Buzu kırmak için yanına top at ya da yanındaki balonu patlat. Sonra eşleştir!',
-        const Color(0xFF8FE3FF),
       );
     }
     return switch (cfg.kind) {
@@ -223,51 +224,67 @@ class _GameScreenState extends State<GameScreen>
         'Sıralar hızlı iner — ilk galibiyette +${cfg.bonusCoins} altın!',
         kindColor(cfg.kind),
       ),
-      LevelKind.normal => null,
+      LevelKind.normal || LevelKind.boss => null,
     };
   }
 
-  Widget _introBanner((String, String, Color) intro) {
+  /// Üstte (ya da [y] hizasında) beliren tanıtım/öğretici kartı.
+  Widget _introBanner((String, String, Color) intro, {double? y}) {
     final (title, body, color) = intro;
+    if (y != null) {
+      return Positioned.fill(
+        child: IgnorePointer(
+          child: Align(
+            alignment: Alignment(0, y),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: _bannerBox(title, body, color, key: ValueKey(title)),
+            ),
+          ),
+        ),
+      );
+    }
     return Positioned(
       left: 24,
       right: 24,
       top: 120,
-      child: IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.easeOutBack,
-          builder:
-              (context, k, child) => Transform.scale(scale: k, child: child),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            decoration: BoxDecoration(
-              color: LP.bgDeep.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: color, width: 2),
-              boxShadow: [
-                BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 28),
-              ],
+      child: IgnorePointer(child: _bannerBox(title, body, color)),
+    );
+  }
+
+  Widget _bannerBox(String title, String body, Color color, {Key? key}) {
+    return TweenAnimationBuilder<double>(
+      key: key,
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutBack,
+      builder: (context, k, child) => Transform.scale(scale: k, child: child),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          color: LP.bgDeep.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: color, width: 2),
+          boxShadow: [
+            BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 28),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              child: Text(
+                title,
+                style: outfit(24, w: FontWeight.w900, color: color),
+              ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  child: Text(
-                    title,
-                    style: outfit(24, w: FontWeight.w900, color: color),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: jakarta(13, color: LP.onSurface),
-                ),
-              ],
+            const SizedBox(height: 4),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: jakarta(13, color: LP.onSurface),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -345,6 +362,7 @@ class _GameScreenState extends State<GameScreen>
   void _applyStart() {
     if (_startApplied || game.totalMoves == 0) return;
     _startApplied = true;
+    _tips = pendingTips(game);
     final s = widget.start;
     if (s.extraMoves) {
       game.totalMoves += 3;
@@ -378,9 +396,19 @@ class _GameScreenState extends State<GameScreen>
   void _tick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
-    if (!_paused) game.update(dt);
+    _clock += dt;
+    // tanıtım kartı açıkken oyun durur
+    if (!_paused && _tips.isEmpty) game.update(dt);
     _applyStart();
     _updateHint(dt);
+    if (_intro != null && _tips.isEmpty && !_paused) {
+      _introLeft -= dt;
+      if (_introLeft <= 0) _intro = null;
+    }
+    if (_tut == TutStep.match && !_paused) {
+      _tutT += dt;
+      if (_tutT > 5) _finishTutorial();
+    }
     if (game.state == GameState.won && !_handledWin) {
       _handledWin = true;
       if (widget.daily) {
@@ -391,7 +419,9 @@ class _GameScreenState extends State<GameScreen>
         final prev = Progress.bestScores[widget.level];
         _newBest = prev != null && game.score > prev;
         _reward = Progress.recordWin(widget.level, game.stars, game.score);
+        if (game.cfg.boss) Progress.addStat('boss');
       }
+      if (_tut != null) _finishTutorial();
       Sfx.haptic(3);
       Sfx.play('win');
       for (var i = 0; i < game.stars; i++) {
@@ -432,9 +462,14 @@ class _GameScreenState extends State<GameScreen>
 
   // ---------------- kullanıcı girişi ----------------
   void _onDown(PointerDownEvent e) {
+    if (_tips.isNotEmpty) return;
     if ((e.localPosition - game.nextPos).distance < game.ur * 1.8) {
       game.swap();
       Sfx.haptic(0);
+      if (_tut == TutStep.swap) {
+        _tut = TutStep.match;
+        _tutT = 0;
+      }
       return;
     }
     _pointerAiming = true;
@@ -449,6 +484,7 @@ class _GameScreenState extends State<GameScreen>
     game.aiming = false;
     final kind = game.fire();
     if (kind == null) return;
+    _tutOnShot();
     if (_prepaid != null && kind == _prepaid) {
       // başlangıçta ödendi; sıradakini kur
       _armNextStart();
@@ -662,8 +698,30 @@ class _GameScreenState extends State<GameScreen>
               Column(
                 children: [_hud(), Expanded(child: _field()), _boosterRow()],
               ),
-              if (_intro != null && game.state == GameState.playing)
+              if (_intro != null &&
+                  _tips.isEmpty &&
+                  game.state == GameState.playing)
                 _introBanner(_intro!),
+              if (_tut != null &&
+                  _tips.isEmpty &&
+                  !_paused &&
+                  game.state == GameState.playing)
+                _introBanner((
+                  tutText(_tut!).$1,
+                  tutText(_tut!).$2,
+                  LP.gold,
+                ), y: 0.3),
+              if (_tips.isNotEmpty && game.state == GameState.playing)
+                TipCard(
+                  tip: _tips.first,
+                  time: _clock,
+                  onDone:
+                      () => setState(() {
+                        Sfx.play('click');
+                        Tips.mark(_tips.first.id);
+                        _tips.removeAt(0);
+                      }),
+                ),
               if (game.state == GameState.won) _victory(),
               if (game.wonAt != null && game.time - game.wonAt! < 4)
                 Positioned.fill(
@@ -690,6 +748,16 @@ class _GameScreenState extends State<GameScreen>
               ? 1.0
               : (game.score / Progress.endlessBest).clamp(0.0, 1.0))
           : game.goalProgress;
+
+  /// Üst çubuktaki nokta sayacı: toplam ve kalan atış (yeni sıraya ya da
+  /// patron saldırısına).
+  (int, int) get _rowDots {
+    if (game.bossAlive) {
+      final every = game.bossAngry ? 2 : 3;
+      return (every, max(0, every - game.bossShots));
+    }
+    return (game.rowEvery, game.shotsUntilRow);
+  }
 
   Widget _hud() {
     final low = !widget.endless && game.movesLeft <= 5;
@@ -735,7 +803,9 @@ class _GameScreenState extends State<GameScreen>
                     color: kindColor(game.cfg.kind),
                   ),
                   child: Icon(
-                    game.cfg.rescue
+                    game.cfg.boss
+                        ? Icons.military_tech_rounded
+                        : game.cfg.rescue
                         ? Icons.egg_rounded
                         : game.cfg.kind == LevelKind.normal
                         ? Icons.flag_rounded
@@ -760,6 +830,7 @@ class _GameScreenState extends State<GameScreen>
                             LevelKind.normal => 'SEVİYE',
                             LevelKind.hard => 'ZOR',
                             LevelKind.superHard => 'ÇOK ZOR',
+                            LevelKind.boss => 'PATRON',
                           },
                       style: outfit(11, color: LP.muted, spacing: 1),
                     ),
@@ -841,6 +912,8 @@ class _GameScreenState extends State<GameScreen>
                           ? (Progress.endlessBest == 0
                               ? 'İLK REKORUNU YAP!'
                               : 'REKOR ${formatNum(Progress.endlessBest)}')
+                          : game.cfg.boss
+                          ? 'PATRON ${game.bossHp}/${game.bossMaxHp}'
                           : game.cfg.rescue
                           ? 'YAVRU ${game.chicksSaved}/${game.chickTotal}'
                           : '%${(game.cleared * 100).round()}',
@@ -849,18 +922,18 @@ class _GameScreenState extends State<GameScreen>
                   ],
                 ),
                 const SizedBox(height: 4),
-                if (game.rowEvery > 0)
+                if (_rowDots.$1 > 0)
                   Row(
                     children: [
                       Flexible(
                         child: Text(
-                          'Yeni sıra ',
+                          game.bossAlive ? 'Saldırı ' : 'Yeni sıra ',
                           maxLines: 1,
                           overflow: TextOverflow.clip,
                           style: jakarta(10, color: LP.muted),
                         ),
                       ),
-                      for (var i = 0; i < game.rowEvery; i++)
+                      for (var i = 0; i < _rowDots.$1; i++)
                         Container(
                           width: 7,
                           height: 7,
@@ -868,7 +941,7 @@ class _GameScreenState extends State<GameScreen>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color:
-                                i < game.shotsUntilRow
+                                i < _rowDots.$2
                                     ? LP.cyan
                                     : LP.ruby.withValues(alpha: 0.8),
                           ),
@@ -1014,7 +1087,7 @@ class _GameScreenState extends State<GameScreen>
                   },
                   child: CustomPaint(
                     size: Size(c.maxWidth, c.maxHeight),
-                    painter: GamePainter(game, _theme),
+                    painter: GamePainter(game, _theme, _tut == TutStep.swap),
                   ),
                 ),
                 if (game.praise != null) _praiseBanner(),
@@ -1965,9 +2038,247 @@ FieldTheme themeForLevel(int level) =>
 // =================== oyun alanı çizimi ===================
 
 class GamePainter extends CustomPainter {
-  GamePainter(this.g, [this.theme = const FieldTheme('', [], bubbleColors)]);
+  GamePainter(
+    this.g, [
+    this.theme = const FieldTheme('', [], bubbleColors),
+    this.highlightNext = false,
+  ]);
   final BubbleGame g;
   final FieldTheme theme;
+
+  /// Öğretici: sıradaki balonu (takas) parlayan halkayla gösterir.
+  final bool highlightNext;
+
+  /// Renk körü modu açıksa balonun üstüne renk şekli çizer.
+  static void mark(Canvas canvas, Offset c, double radius, int color) {
+    if (Sfx.colorblind && color >= 0 && color < bubbleColors.length) {
+      drawColorMark(canvas, c, radius, color);
+    }
+  }
+
+  /// Zincirli balon: renkli balon, üstünde tavana uzanan zincir halkaları ve
+  /// altta küçük asma kilit.
+  static void drawChain(Canvas canvas, Offset c, double radius, Color color) {
+    drawBubble(canvas, c, radius, color, glow: false);
+    const steel = Color(0xFFC9CED8);
+    const dark = Color(0xFF4A5060);
+    // zincir: dikey ve yan duran halkalar sırayla yukarı uzanır
+    for (var i = 0; i < 3; i++) {
+      final y = c.dy - radius * (0.55 + i * 0.42);
+      final rect =
+          i.isEven
+              ? Rect.fromCenter(
+                center: Offset(c.dx, y),
+                width: radius * 0.3,
+                height: radius * 0.5,
+              )
+              : Rect.fromCenter(
+                center: Offset(c.dx, y),
+                width: radius * 0.12,
+                height: radius * 0.5,
+              );
+      final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = radius * 0.16
+          ..color = dark,
+      );
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = radius * 0.09
+          ..color = steel,
+      );
+    }
+    // asma kilit (sağ alt)
+    final lc = c + Offset(radius * 0.48, radius * 0.45);
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: lc - Offset(0, radius * 0.16),
+        width: radius * 0.3,
+        height: radius * 0.34,
+      ),
+      pi,
+      pi,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.08
+        ..color = steel,
+    );
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: lc + Offset(0, radius * 0.05),
+        width: radius * 0.44,
+        height: radius * 0.34,
+      ),
+      Radius.circular(radius * 0.08),
+    );
+    canvas.drawRRect(body, Paint()..color = const Color(0xFFFFC94A));
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.05
+        ..color = const Color(0xFF8A5A00),
+    );
+    canvas.drawCircle(
+      lc + Offset(0, radius * 0.04),
+      radius * 0.05,
+      Paint()..color = const Color(0xFF5A3A00),
+    );
+  }
+
+  /// Patron balon: taçlı dev mor balon, kaşları çatık gözler, sırıtan ağız.
+  /// [hp] kalan can oranı, [hitT] son vuruştan beri geçen süre (beyaz
+  /// parlama ve sarsılma), [angry] canı yarının altındayken kırmızılaşır.
+  static void drawBoss(
+    Canvas canvas,
+    Offset c,
+    double radius,
+    double t, {
+    double hp = 1,
+    double hitT = 9,
+    bool angry = false,
+  }) {
+    final hit = hitT < 0.3 ? 1 - hitT / 0.3 : 0.0;
+    c += Offset(
+      sin(t * 40) * radius * 0.05 * hit,
+      sin(t * 1.6) * radius * 0.03,
+    );
+    final color =
+        Color.lerp(
+          const Color(0xFF8A4DFF),
+          const Color(0xFFFF3D5A),
+          angry ? 0.75 + 0.25 * sin(t * 6) : 0,
+        )!;
+    canvas.drawCircle(
+      c,
+      radius * 1.12,
+      Paint()
+        ..color = color.withValues(alpha: 0.35 + 0.15 * sin(t * 3))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.25),
+    );
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(1 + 0.03 * sin(t * 2.2) + 0.05 * hit);
+    canvas.translate(-c.dx, -c.dy);
+    drawBubble(canvas, c, radius, color, glow: false);
+    // taç
+    const gold = Color(0xFFFFC21A);
+    final cy = c.dy - radius * 0.78;
+    final w = radius * 0.62;
+    final crown =
+        Path()
+          ..moveTo(c.dx - w, cy + radius * 0.12)
+          ..lineTo(c.dx - w * 1.05, cy - radius * 0.32)
+          ..lineTo(c.dx - w * 0.5, cy - radius * 0.08)
+          ..lineTo(c.dx, cy - radius * 0.42)
+          ..lineTo(c.dx + w * 0.5, cy - radius * 0.08)
+          ..lineTo(c.dx + w * 1.05, cy - radius * 0.32)
+          ..lineTo(c.dx + w, cy + radius * 0.12)
+          ..close();
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFF0A0), gold, Color(0xFFB87800)],
+        ).createShader(crown.getBounds()),
+    );
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.03
+        ..strokeJoin = StrokeJoin.round
+        ..color = const Color(0xFF8A5200),
+    );
+    for (final (x, col) in [
+      (-0.5, const Color(0xFFFF4E7C)),
+      (0.0, const Color(0xFF00D8F5)),
+      (0.5, const Color(0xFF10E56A)),
+    ]) {
+      canvas.drawCircle(
+        Offset(c.dx + w * x, cy - radius * 0.02),
+        radius * 0.065,
+        Paint()..color = col,
+      );
+    }
+    // gözler: beyaz, aşağıya (atıcıya) bakan göz bebekleri
+    const ink = Color(0xFF1A0730);
+    for (final sgn in [-1.0, 1.0]) {
+      final e = c + Offset(sgn * radius * 0.3, -radius * 0.08);
+      canvas.drawOval(
+        Rect.fromCenter(center: e, width: radius * 0.34, height: radius * 0.4),
+        Paint()..color = Colors.white,
+      );
+      canvas.drawCircle(
+        e + Offset(sin(t * 0.7) * radius * 0.04, radius * 0.07),
+        radius * 0.1,
+        Paint()..color = ink,
+      );
+      // çatık kaş (öfkeliyken daha dik)
+      final tilt = angry ? 0.2 : 0.1;
+      canvas.drawLine(
+        e + Offset(-sgn * radius * 0.2, -radius * (0.28 + tilt)),
+        e + Offset(sgn * radius * 0.16, -radius * 0.22),
+        Paint()
+          ..strokeWidth = radius * 0.08
+          ..strokeCap = StrokeCap.round
+          ..color = ink,
+      );
+    }
+    // sırıtan ağız ve dişler
+    final mouth = Rect.fromCenter(
+      center: c + Offset(0, radius * 0.35),
+      width: radius * 0.7,
+      height: radius * (angry ? 0.42 : 0.3),
+    );
+    canvas.drawArc(mouth, 0, pi, true, Paint()..color = ink);
+    final tooth = Paint()..color = Colors.white;
+    for (final x in [-0.2, 0.2]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(mouth.center.dx + radius * (x - 0.07), mouth.center.dy)
+          ..lineTo(mouth.center.dx + radius * (x + 0.07), mouth.center.dy)
+          ..lineTo(mouth.center.dx + radius * x, mouth.center.dy + radius * 0.1)
+          ..close(),
+        tooth,
+      );
+    }
+    if (hit > 0) {
+      canvas.drawCircle(
+        c,
+        radius,
+        Paint()..color = Colors.white.withValues(alpha: 0.45 * hit),
+      );
+    }
+    canvas.restore();
+    // can çubuğu (balonun altında)
+    if (hp < 1 || hitT < 9) {
+      final bar = Rect.fromCenter(
+        center: c + Offset(0, radius * 1.08),
+        width: radius * 1.4,
+        height: radius * 0.16,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bar.inflate(2), const Radius.circular(99)),
+        Paint()..color = const Color(0xCC1A0730),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(bar.left, bar.top, bar.width * hp, bar.height),
+          const Radius.circular(99),
+        ),
+        Paint()..color = Color.lerp(LP.ruby, const Color(0xFF10E56A), hp)!,
+      );
+    }
+  }
 
   static void _icon(
     Canvas canvas,
@@ -2462,6 +2773,7 @@ class GamePainter extends CustomPainter {
     double radius,
     Color color, [
     double t = 0,
+    int? colorMark,
   ]) {
     drawBubble(canvas, c, radius * 0.86, color, glow: false);
     final rect = Rect.fromCircle(center: c, radius: radius * 0.98);
@@ -2476,6 +2788,10 @@ class GamePainter extends CustomPainter {
           transform: GradientRotation(t * 2.2),
         ).createShader(rect),
     );
+    if (colorMark != null && Sfx.colorblind) {
+      drawColorMark(canvas, c, radius * 0.86, colorMark);
+      return;
+    }
     _icon(
       canvas,
       Icons.autorenew_rounded,
@@ -2549,6 +2865,7 @@ class GamePainter extends CustomPainter {
     switch (kind) {
       case ShotKind.normal:
         drawBubble(canvas, c, radius, bubbleColors[color]);
+        mark(canvas, c, radius, color);
       case ShotKind.rainbow:
         canvas.drawCircle(
           c,
@@ -2720,7 +3037,7 @@ class GamePainter extends CustomPainter {
     for (var row = 0; row < g.grid.length; row++) {
       for (var c = 0; c < g.rowLen(row); c++) {
         final v = g.grid[row][c];
-        if (v == null) continue;
+        if (v == null || v == bossCell) continue;
         final p = _bubblePos(row, c);
         if (v == stone) {
           drawStone(canvas, p, r * 0.93);
@@ -2739,6 +3056,7 @@ class GamePainter extends CustomPainter {
             r * 0.93,
             bubbleColors[v - chamBase],
             g.time + row * 0.2 + c * 0.1,
+            v - chamBase,
           );
         } else if (isIce(v)) {
           drawIce(
@@ -2748,10 +3066,53 @@ class GamePainter extends CustomPainter {
             bubbleColors[v - iceBase],
             g.time + row * 0.37 + c * 0.21,
           );
+          mark(canvas, p, r * 0.93, v - iceBase);
+        } else if (isChain(v)) {
+          drawChain(canvas, p, r * 0.93, bubbleColors[v - chainBase]);
+          mark(canvas, p, r * 0.93, v - chainBase);
         } else {
           drawBubble(canvas, p, r * 0.93, bubbleColors[v]);
+          mark(canvas, p, r * 0.93, v);
         }
       }
+    }
+
+    // patron
+    if (g.bossAlive && g.bossCenter != null) {
+      final (br, bc) = g.bossCenter!;
+      drawBoss(
+        canvas,
+        _bubblePos(br, bc),
+        r * 2.75,
+        g.time,
+        hp: g.bossHp / max(1, g.bossMaxHp),
+        hitT: g.bossHitT,
+        angry: g.bossAngry,
+      );
+    }
+    // yenilen patronun tacı uçup gider
+    final dAt = g.bossDefeatedAt, dPos = g.bossDeathPos;
+    if (dAt != null && dPos != null && g.time - dAt < 1.6) {
+      final k = (g.time - dAt) / 1.6;
+      canvas.drawCircle(
+        dPos,
+        r * (3 + k * 9),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.6 * (1 - k)
+          ..color = const Color(0xFFFFC21A).withValues(alpha: 1 - k),
+      );
+      canvas.save();
+      canvas.translate(dPos.dx + sin(k * 9) * r, dPos.dy - k * r * 6);
+      canvas.rotate(k * 2.5);
+      _icon(
+        canvas,
+        Icons.emoji_events_rounded,
+        Offset.zero,
+        r * 2.4,
+        const Color(0xFFFFC21A).withValues(alpha: 1 - k * k),
+      );
+      canvas.restore();
     }
 
     // efektler
@@ -2765,6 +3126,7 @@ class GamePainter extends CustomPainter {
       } else if (p.falling && p.color == virusCell) {
         drawVirus(canvas, p.pos, r * 0.93);
       } else if (p.falling) {
+        if (p.color < 0 || p.color >= bubbleColors.length) continue;
         drawBubble(
           canvas,
           p.pos,
@@ -2773,10 +3135,13 @@ class GamePainter extends CustomPainter {
           opacity: 0.85,
           glow: false,
         );
+        mark(canvas, p.pos, r * 0.93, p.color);
       } else {
         final k = (p.t / 0.35).clamp(0.0, 1.0);
         final col =
-            p.color < 0
+            p.color == -2
+                ? const Color(0xFFC9CED8) // kopan zincir
+                : p.color < 0
                 ? const Color(0xFFBDEFFF) // kırılan buz
                 : p.color == stone
                 ? const Color(0xFF9AA3B5)
@@ -2786,7 +3151,9 @@ class GamePainter extends CustomPainter {
                 ? const Color(0xFFFFD54A)
                 : p.color == virusCell
                 ? const Color(0xFF5BE04A)
-                : bubbleColors[p.color];
+                : p.color < bubbleColors.length
+                ? bubbleColors[p.color]
+                : Colors.white;
         canvas.drawCircle(
           p.pos,
           r * (0.9 + k),
@@ -3172,6 +3539,26 @@ class GamePainter extends CustomPainter {
 
     // sıradaki balon + takas
     drawBubble(canvas, g.nextPos, r * 1.1, bubbleColors[g.next]);
+    mark(canvas, g.nextPos, r * 1.1, g.next);
+    if (highlightNext && g.state == GameState.playing) {
+      final k = (g.time * 1.3) % 1.0;
+      canvas.drawCircle(
+        g.nextPos,
+        r * (1.4 + k * 1.2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.22 * (1 - k)
+          ..color = LP.gold.withValues(alpha: 1 - k),
+      );
+      final bob = (sin(g.time * 5) + 1) / 2;
+      _icon(
+        canvas,
+        Icons.touch_app_rounded,
+        g.nextPos + Offset(u * 0.4, u * (0.7 + bob * 0.35)),
+        u * 1.3,
+        Colors.white.withValues(alpha: 0.95),
+      );
+    }
     final swapC = g.nextPos + Offset(0, u * 1.45);
     canvas.drawCircle(swapC, u * 0.45, Paint()..color = LP.surfaceHighest);
     _icon(canvas, Icons.sync_rounded, swapC, u * 0.6, LP.onSurface);

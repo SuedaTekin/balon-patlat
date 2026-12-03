@@ -364,12 +364,18 @@ class _LevelIntroState extends State<_LevelIntro> {
     ),
     child: Row(
       children: [
-        Icon(Icons.local_fire_department_rounded, color: kindColor(cfg.kind)),
-        const SizedBox(width: 6),
-        Text(
-          cfg.kind == LevelKind.hard ? 'ZOR BÖLÜM' : 'ÇOK ZOR BÖLÜM',
-          style: outfit(17, w: FontWeight.w900, color: kindColor(cfg.kind)),
+        Icon(
+          cfg.kind == LevelKind.boss
+              ? Icons.military_tech_rounded
+              : Icons.local_fire_department_rounded,
+          color: kindColor(cfg.kind),
         ),
+        const SizedBox(width: 6),
+        Text(switch (cfg.kind) {
+          LevelKind.boss => 'PATRON BÖLÜMÜ',
+          LevelKind.hard => 'ZOR BÖLÜM',
+          _ => 'ÇOK ZOR BÖLÜM',
+        }, style: outfit(17, w: FontWeight.w900, color: kindColor(cfg.kind))),
         const Spacer(),
         Flexible(
           child: FittedBox(
@@ -423,7 +429,16 @@ class _LevelIntroState extends State<_LevelIntro> {
     spacing: 8,
     runSpacing: 8,
     children: [
-      if (cfg.rescue)
+      if (cfg.boss)
+        _chip(
+          const Icon(
+            Icons.military_tech_rounded,
+            color: Color(0xFFFF8A1F),
+            size: 20,
+          ),
+          'Patronu yen (${cfg.bossHp} can)',
+        )
+      else if (cfg.rescue)
         _chip(
           const Icon(Icons.egg_rounded, color: Color(0xFFFFD83D), size: 20),
           '${cfg.chickCount} yavruyu kurtar',
@@ -454,6 +469,11 @@ class _LevelIntroState extends State<_LevelIntro> {
             size: 20,
           ),
           '${cfg.bombCount} bomba balon',
+        ),
+      if (cfg.chainCount > 0)
+        _chip(
+          const Icon(Icons.link_rounded, color: Color(0xFFC9CED8), size: 20),
+          '${cfg.chainCount} zincirli balon',
         ),
       if (cfg.iceCount > 0)
         _chip(

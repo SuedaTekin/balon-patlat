@@ -11,6 +11,9 @@ class Sfx {
 
   /// Oyuncu bir süre atış yapmazsa en iyi atışı gösteren ipucu (ayarlarda).
   static bool hints = true;
+
+  /// Renk körü modu: balonların üstünde renge özel şekiller (ayarlarda).
+  static bool colorblind = false;
   static bool _ready = false;
   static final _music = AudioPlayer(playerId: 'music');
   static final Map<String, AudioPool> _pools = {};
@@ -20,7 +23,8 @@ class Sfx {
   static const _effects = [
     'pop0', 'pop1', 'pop2', 'pop3', 'shoot', 'bounce', 'stick', 'drop', //
     'stone', 'click', 'coin', 'fire', 'laser', 'rainbow', 'row', 'win',
-    'lose', 'star', 'combo', 'bomb', 'tier', 'ice', 'virus', 'chick',
+    'lose', 'star', 'combo', 'bomb', 'tier', 'ice', 'virus', 'chick', 'boss',
+    'chain',
   ];
 
   static Future<void> init() async {
@@ -29,6 +33,7 @@ class Sfx {
     music = _prefs!.getBool('mus') ?? true;
     vibration = _prefs!.getBool('vib') ?? true;
     hints = _prefs!.getBool('hint') ?? true;
+    colorblind = _prefs!.getBool('cb') ?? false;
     if (kIsWeb || const bool.fromEnvironment('FLUTTER_TEST')) return;
     try {
       AudioCache.instance = AudioCache(prefix: 'assets/audio/');
@@ -103,8 +108,10 @@ class Sfx {
     bool? music,
     bool? vibration,
     bool? hints,
+    bool? colorblind,
   }) async {
     if (sound != null) Sfx.sound = sound;
+    if (colorblind != null) Sfx.colorblind = colorblind;
     if (hints != null) Sfx.hints = hints;
     if (vibration != null) Sfx.vibration = vibration;
     if (music != null) {
@@ -119,5 +126,6 @@ class Sfx {
     await _prefs?.setBool('mus', Sfx.music);
     await _prefs?.setBool('vib', Sfx.vibration);
     await _prefs?.setBool('hint', Sfx.hints);
+    await _prefs?.setBool('cb', Sfx.colorblind);
   }
 }

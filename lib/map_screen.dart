@@ -662,10 +662,11 @@ class _MapTabState extends State<MapTab> {
                   color: kindColor(kind),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: Text(
-                  kind == LevelKind.hard ? '🔥 ZOR' : '🔥 ÇOK ZOR',
-                  style: outfit(12, color: Colors.white),
-                ),
+                child: Text(switch (kind) {
+                  LevelKind.boss => '👑 PATRON',
+                  LevelKind.hard => '🔥 ZOR',
+                  _ => '🔥 ÇOK ZOR',
+                }, style: outfit(12, color: Colors.white)),
               ),
         ),
         centered(
@@ -774,6 +775,8 @@ class _MapTabState extends State<MapTab> {
                     ? Icons.emoji_events_rounded
                     : kind == LevelKind.normal
                     ? Icons.lock_rounded
+                    : kind == LevelKind.boss
+                    ? Icons.military_tech_rounded
                     : Icons.local_fire_department_rounded,
                 size: 18,
                 color: kind == LevelKind.normal ? LP.muted : kindColor(kind),

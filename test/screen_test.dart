@@ -4,7 +4,9 @@ import 'package:balon_patlat/game.dart';
 import 'package:balon_patlat/game_screen.dart';
 import 'package:balon_patlat/home.dart';
 import 'package:balon_patlat/level_intro.dart';
+import 'package:balon_patlat/audio.dart';
 import 'package:balon_patlat/progress.dart';
+import 'package:balon_patlat/tutorial.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,6 +17,8 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
     await Progress.load();
+    Tips.seen.clear();
+    Sfx.colorblind = false;
   });
 
   Future<void> phone(WidgetTester t) async {
@@ -28,6 +32,14 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: HomeShell()));
     await t.pump();
     expect(find.text('BALON'), findsOneWidget);
+
+    // üst çubuktaki ayarlar düğmesi
+    await t.tap(find.byIcon(Icons.settings_rounded));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('AYARLAR'), findsOneWidget);
+    expect(find.text('Renk Körü Modu'), findsOneWidget);
+    await t.tap(find.text('Kapat'));
+    await t.pump(const Duration(milliseconds: 300));
 
     await t.tap(find.text('Etkinlik'));
     await t.pump();
@@ -210,5 +222,64 @@ void main() {
     expect(Progress.stat('win'), 1);
     expect(Progress.stat('star3'), 1);
     await t.pump(const Duration(seconds: 2)); // yıldız sesleri zamanlayıcısı
+  });
+
+  testWidgets('ilk bölümde öğretici adım adım ilerler', (t) async {
+    await phone(t);
+    await t.pumpWidget(const MaterialApp(home: GameScreen(level: 1)));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('NİŞAN AL VE AT'), findsOneWidget);
+    final state = t.state(find.byType(GameScreen)) as dynamic;
+    final BubbleGame g = state.game;
+    // ekrana dokunup bırak → atış yapılır, sıradaki adım takas
+    final field = t.getCenter(find.byType(CustomPaint).first);
+    await t.tapAt(field);
+    await t.pump(const Duration(milliseconds: 50));
+    expect(g.movesLeft, g.totalMoves - 1);
+    expect(find.text('BALONU DEĞİŞTİR'), findsOneWidget);
+    expect(Tips.has(Tips.tutorial), isFalse);
+  });
+
+  testWidgets('patron bölümü: tanıtım kartı oyunu durdurur, sonra patron', (
+    t,
+  ) async {
+    await phone(t);
+    Progress.unlocked = 50;
+    Sfx.colorblind = true; // renk körü şekilleri de hatasız çizilsin
+    await t.pumpWidget(const MaterialApp(home: GameScreen(level: 50)));
+    await t.pump(const Duration(milliseconds: 100));
+    // patron dizilimindeki türler: önce altın/bomba kartı, sonra patron
+    final state = t.state(find.byType(GameScreen)) as dynamic;
+    final BubbleGame g = state.game;
+    final time = g.time;
+    await t.pump(const Duration(milliseconds: 300));
+    expect(g.time, time, reason: 'kart açıkken oyun durur');
+    for (var i = 0; i < 6 && find.text('ANLADIM').evaluate().isNotEmpty; i++) {
+      if (find.text('PATRON BALON').evaluate().isNotEmpty) break;
+      await t.tap(find.text('ANLADIM'));
+      await t.pump(); // yeni kart açılır (ölçek animasyonu başlar)
+      await t.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.text('PATRON BALON'), findsOneWidget);
+    await t.tap(find.text('ANLADIM'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('ANLADIM'), findsNothing);
+    expect(Tips.has('boss'), isTrue);
+    expect(find.text('PATRON'), findsOneWidget);
+    expect(find.text('PATRON ${g.bossHp}/${g.bossMaxHp}'), findsOneWidget);
+    expect(find.text('PATRON BÖLÜMÜ'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3)); // tanıtım yazısı kapanır
+    expect(find.text('PATRON BÖLÜMÜ'), findsNothing);
+  });
+
+  testWidgets('zincirli balon bölümü renk körü modunda çizilir', (t) async {
+    await phone(t);
+    Progress.unlocked = 151;
+    Tips.seen.addAll(bubbleTips.map((e) => e.id));
+    Sfx.colorblind = true;
+    await t.pumpWidget(const MaterialApp(home: GameScreen(level: 151)));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('ANLADIM'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 }

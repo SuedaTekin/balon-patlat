@@ -15,6 +15,7 @@ import 'events_tab.dart';
 import 'level_intro.dart';
 import 'map_screen.dart';
 import 'progress.dart';
+import 'settings.dart';
 import 'quests.dart';
 import 'shop_tab.dart';
 import 'theme.dart';
@@ -385,32 +386,71 @@ class _TopBarState extends State<_TopBar> {
               ),
             ),
           ),
-          LivesPill(onTap: widget.onLives),
-          const SizedBox(width: 6),
-          GestureDetector(
-            onTap: widget.onCoins,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                CoinPill(coins: Progress.coins),
-                Positioned(
-                  right: -4,
-                  top: -2,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: LP.cyan,
-                    ),
-                    child: const Icon(
-                      Icons.add_rounded,
-                      size: 14,
-                      color: Color(0xFF00363D),
+          // can, altın ve ayarlar: dar ekranda (ya da can sayacı açıkken)
+          // taşmak yerine birlikte küçülür
+          Flexible(
+            flex: 3,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LivesPill(onTap: widget.onLives),
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: widget.onCoins,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        CoinPill(coins: Progress.coins),
+                        Positioned(
+                          right: -4,
+                          top: -2,
+                          child: Container(
+                            width: 18,
+                            height: 18,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: LP.cyan,
+                            ),
+                            child: const Icon(
+                              Icons.add_rounded,
+                              size: 14,
+                              color: Color(0xFF00363D),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  // ayarlar: ses, müzik, titreşim, ipucu, renk körü modu
+                  GestureDetector(
+                    onTap: () async {
+                      Sfx.play('click');
+                      await showSettings(context);
+                      if (mounted) setState(() {});
+                    },
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: LP.surfaceHighest,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.settings_rounded,
+                        size: 22,
+                        color: LP.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

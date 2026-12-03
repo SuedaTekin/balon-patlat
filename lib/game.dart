@@ -74,23 +74,49 @@ bool isCham(int? v) => v != null && v >= chamBase && v < chamBase + 6;
 /// Kurtarma bölümlerinde hedef tüm yavruları kurtarmaktır.
 const int chickCell = 95;
 
+/// Zincirli balon: [chainBase] + renk. Tavana zincirle bağlıdır: kendisi
+/// düşmez, tuttuğu balonları da düşürmez. Kendi rengiyle eşleşip patlar;
+/// yanındaki bir balon patlayınca ya da yanına top yapışınca zinciri kopar
+/// ve normal balona döner (150. bölümden itibaren).
+const int chainBase = 80;
+bool isChain(int? v) => v != null && v >= chainBase && v < chainBase + 6;
+
+/// Patron balon: ızgarada 7 hücre kaplayan dev balon (her 50. bölüm).
+/// Patlamaz, düşmez; patlayan/düşen her balon canını azaltır, ona değerek
+/// patlayanlar iki kat. Ateş/Lazer/Bomba değdiği her hücre için ayrıca vurur.
+const int bossCell = 94;
+
 /// Temizlenmesi gereken (renkli, buzlu, bukalemun ya da virüs) balon mu?
-bool isTarget(int? v) => isColor(v) || isIce(v) || isCham(v) || v == virusCell;
+bool isTarget(int? v) =>
+    isColor(v) || isIce(v) || isCham(v) || isChain(v) || v == virusCell;
 
 /// Eşleşmede kullanılan renk (renkli ve bukalemun), yoksa -1.
-int matchColor(int? v) => isColor(v) ? v! : (isCham(v) ? v! - chamBase : -1);
+int matchColor(int? v) =>
+    isColor(v)
+        ? v!
+        : isCham(v)
+        ? v! - chamBase
+        : isChain(v)
+        ? v! - chainBase
+        : -1;
 
 /// Parçacık/çizim için hücre değerinin görünen rengi (buz/bukalemun → kendi
 /// rengi; özel balonlar kendi değeriyle kalır).
 int shownColor(int v) =>
-    isIce(v) ? v - iceBase : (isCham(v) ? v - chamBase : v);
+    isIce(v)
+        ? v - iceBase
+        : isCham(v)
+        ? v - chamBase
+        : isChain(v)
+        ? v - chainBase
+        : v;
 
 /// Toplam bölüm sayısı.
 const int maxLevel = 500;
 
 /// Bölüm türü: zor bölümler haritada kırmızı/mor işaretlenir ve
-/// daha çok altın verir.
-enum LevelKind { normal, hard, superHard }
+/// daha çok altın verir. Her 50. bölüm patron bölümüdür.
+enum LevelKind { normal, hard, superHard, boss }
 
 class LevelConfig {
   final int level, rows, colors, shotsPerRow;
@@ -124,7 +150,9 @@ class LevelConfig {
   /// Günün meydan okuması: oyuncunun seviyesine yakın zorlukta, her gün
   /// değişen ama herkes için aynı dizilim.
   factory LevelConfig.daily(int playerLevel, String day) {
-    final base = LevelConfig.forLevel(playerLevel.clamp(15, 400));
+    final l = playerLevel.clamp(15, 400);
+    // patron bölümü günlükte yok; bir önceki bölümün zorluğu kullanılır
+    final base = LevelConfig.forLevel(kindOf(l) == LevelKind.boss ? l - 1 : l);
     return LevelConfig(
       base.level,
       base.rows,
@@ -140,15 +168,21 @@ class LevelConfig {
   /// taş balonlar.
   factory LevelConfig.forLevel(int level) => LevelConfig(
     level,
-    min(5 + (level + 1) ~/ 2, 13),
+    // 15. bölüme kadar hızlı artar; sonra her 70 bölümde bir sıra daha (16'ya
+    // kadar; ekran yüksekliği ve [freeRows] ayrıca sınırlar)
+    level <= 15
+        ? min(5 + (level + 1) ~/ 2, 13)
+        : min(16, 13 + (level - 15) ~/ 70),
     level < 3 ? 3 : (level < 7 ? 4 : (level < 16 ? 5 : 6)),
     // 11 sütunda yeni sıra 11 balon getirir; bu yüzden bir atış daha süre
-    level < 4
+    // patron bölümünde sıra inmez; patron kendisi balon çağırır
+    level < 4 || kindOf(level) == LevelKind.boss
         ? 0
         : max(kindOf(level) == LevelKind.superHard ? 4 : 5, 10 - level ~/ 5),
   );
 
   static LevelKind kindOf(int level) {
+    if (level >= 50 && level % 50 == 0) return LevelKind.boss;
     if (level >= 30 && level % 10 == 0) return LevelKind.superHard;
     if (level >= 15 && level % 5 == 0) return LevelKind.hard;
     return LevelKind.normal;
@@ -156,21 +190,21 @@ class LevelConfig {
 
   LevelKind get kind => kindOf(level);
 
-  /// Hamle çarpanı: 1. seviyede cömert (1.10), 32'de 0.72, 132'de 0.60,
-  /// 300'den sonra 500'e kadar 0.55'e iner. Bölge başları biraz rahat,
+  /// Hamle çarpanı: 1. seviyede cömert (1.10), 32'de 0.72, 147'de 0.57,
+  /// 300'den sonra 500'e kadar 0.52'ye iner. Bölge başları biraz rahat,
   /// zor bölümler daha sıkı.
   double get movesScale {
     var s =
         level <= 32
             ? 1.10 - (level - 1) * 0.012
             : level <= 300
-            ? max(0.60, 0.72 - (level - 32) * 0.0012)
-            : max(0.55, 0.60 - (level - 300) * 0.00025);
+            ? max(0.57, 0.72 - (level - 32) * 0.0013)
+            : max(0.52, 0.57 - (level - 300) * 0.00025);
     if (level > 10 && level % 10 == 1) s *= 1.08;
     s *= switch (kind) {
       LevelKind.hard => 0.96,
       LevelKind.superHard => 0.92,
-      LevelKind.normal => 1.0,
+      LevelKind.normal || LevelKind.boss => 1.0,
     };
     return s;
   }
@@ -178,7 +212,8 @@ class LevelConfig {
   /// Taş balon oranı: 21. bölümden itibaren %3'ten %10'a, 300'den sonra
   /// %13'e kadar; zor bölümde +%3.
   double get stoneRatio {
-    if (level < 21) return 0;
+    // patronun yanına yapışan taş hiç düşmez; patron bölümünde taş yok
+    if (level < 21 || kind == LevelKind.boss) return 0;
     var r = min(0.10, 0.03 + (level - 21) * 0.0005);
     if (level > 300) r += min(0.03, (level - 300) * 0.00015);
     if (kind != LevelKind.normal) r += 0.03;
@@ -192,18 +227,33 @@ class LevelConfig {
   int get goldCount => level < 5 ? 0 : (level % 3 == 0 ? 3 : 2);
 
   /// Izgaradaki buz balon sayısı (40. bölümden itibaren 3–8).
-  int get iceCount => level < 40 ? 0 : min(8, 3 + (level - 40) ~/ 60);
+  int get iceCount =>
+      level < 40 ? 0 : min(8, 3 + (level - 40) ~/ 60) ~/ _bossDiv;
+
+  /// Patron bölümünde engeller yarıya iner (patrona ulaşmak zor olmasın).
+  int get _bossDiv => kind == LevelKind.boss ? 2 : 1;
 
   /// Virüs balon sayısı (70. bölümden itibaren 1–4; zor bölümde +1).
   int get virusCount {
-    if (level < 70) return 0;
+    if (level < 70 || kind == LevelKind.boss) return 0;
     var n = min(4, 1 + (level - 70) ~/ 110);
     if (kind != LevelKind.normal) n++;
     return n;
   }
 
   /// Bukalemun balon sayısı (100. bölümden itibaren 2–6).
-  int get chamCount => level < 100 ? 0 : min(6, 2 + (level - 100) ~/ 100);
+  int get chamCount =>
+      level <= 100 ? 0 : min(6, 2 + (level - 100) ~/ 100) ~/ _bossDiv;
+
+  /// Zincirli balon sayısı (150. bölümden itibaren 2–6).
+  int get chainCount =>
+      level < 150 ? 0 : min(6, 2 + (level - 150) ~/ 90) ~/ _bossDiv;
+
+  /// Patron bölümü (her 50. bölüm; günlük ve sonsuz modda yok).
+  bool get boss => kind == LevelKind.boss && seed == null && !endless;
+
+  /// Patronun canı: 50. bölümde 60, her patronda +5 (500. bölümde 105).
+  int get bossHp => boss ? 60 + (level ~/ 50 - 1) * 5 : 0;
 
   /// Kurtarma bölümü: hedef balonları temizlemek değil, ızgaranın üst
   /// kısmında hapsolmuş yavruları kurtarmak (18. bölümden itibaren, 6'nın
@@ -219,7 +269,16 @@ class LevelConfig {
   int get chickCount => rescue ? min(5, 3 + (level - 18) ~/ 150) : 0;
 
   /// Tehlike çizgisinin üstünde boş bırakılan sıra sayısı.
-  int get freeRows => level < 10 ? 7 : 6;
+  /// İleri bölümlerde ızgara tehlike çizgisine daha yakın başlar (daha çok
+  /// balon, daha az nefes payı).
+  int get freeRows =>
+      level < 10
+          ? 7
+          : level < 80
+          ? 6
+          : level < 250
+          ? 5
+          : 4;
 
   /// Top hızı (ekran genişliği/saniye), seviyeyle hafifçe artar.
   double get speedFactor => 3.4 + min(level, 150) * 0.010;
@@ -228,6 +287,7 @@ class LevelConfig {
   int get bonusCoins => switch (kind) {
     LevelKind.hard => 60,
     LevelKind.superHard => 150,
+    LevelKind.boss => 400,
     LevelKind.normal => 0,
   };
 }
@@ -288,6 +348,12 @@ class BubbleGame {
   /// dolunca sıradaki normal atış ücretsiz süper bomba olur.
   double fever = 0;
   static const feverBalls = 45;
+
+  /// Ateş/Lazer/Bomba patronun bir hücresine değince verilen hasar.
+  static const bossDirectHit = 2;
+
+  /// Patron bölümünde patronun her can puanı için verilen hamle.
+  static const bossMovesPerHp = 0.35;
   int superShots = 0;
 
   bool get superReady => fever >= 1 && armed == ShotKind.normal;
@@ -348,7 +414,35 @@ class BubbleGame {
 
   /// Üst çubuktaki hedef ilerlemesi (kurtarma bölümünde yavrular).
   double get goalProgress =>
-      cfg.rescue ? (chickTotal == 0 ? 1.0 : chicksSaved / chickTotal) : cleared;
+      cfg.boss
+          ? 1 - bossHp / max(1, bossMaxHp)
+          : cfg.rescue
+          ? (chickTotal == 0 ? 1.0 : chicksSaved / chickTotal)
+          : cleared;
+
+  /// Patron: kalan/toplam can, merkez hücresi, son vuruştan beri geçen süre,
+  /// saldırı sayacı ve yenildiği an (patlama çizimi için).
+  int bossHp = 0, bossMaxHp = 0, bossShots = 0;
+  Cell? bossCenter;
+  double bossHitT = 9;
+  double? bossDefeatedAt;
+  Offset? bossDeathPos;
+  final Set<Cell> _bossHitCells = {};
+  bool get bossAlive => bossHp > 0;
+
+  /// Patron canının yarısının altına inince öfkelenir: daha sık saldırır.
+  bool get bossAngry => bossAlive && bossHp * 2 <= bossMaxHp;
+  Offset get bossPos =>
+      bossCenter == null
+          ? Offset(width / 2, rowH * 2)
+          : cellCenter(bossCenter!.$1, bossCenter!.$2);
+
+  /// Patronun kapladığı hücreler.
+  List<Cell> bossCells() {
+    final c = bossCenter;
+    if (c == null) return const [];
+    return [c, ...neighbors(c.$1, c.$2)];
+  }
 
   int get iceLeft => grid.fold(0, (s, row) => s + row.where(isIce).length);
 
@@ -389,8 +483,10 @@ class BubbleGame {
     final g = Random(cfg.seed ?? cfg.level * 7919 + 17);
     parity = 0;
     grid = List.generate(maxRows, (_) => List<int?>.filled(cols, null));
-    final rows = max(1, min(cfg.rows, maxRows - cfg.freeRows));
-    final cluster = 0.55 - min(0.12, max(0, cfg.level - 40) * 0.0005);
+    // patron bölümü: patronun (2–4. sıralar) altında yalnızca bir sıra olur;
+    // patrona ulaşmak için uzun kazı gerekmesin
+    final rows = max(1, min(cfg.boss ? 5 : cfg.rows, maxRows - cfg.freeRows));
+    final cluster = 0.55 - min(0.16, max(0, cfg.level - 40) * 0.0005);
     for (var row = 0; row < rows; row++) {
       for (var c = 0; c < rowLen(row); c++) {
         var color = g.nextInt(cfg.colors);
@@ -472,6 +568,17 @@ class BubbleGame {
         cham++;
       }
     }
+    // Zincirli balonlar: alt sıralarda, düşmeyi engellesin diye.
+    var chain = 0;
+    for (var tries = 0; chain < cfg.chainCount && tries < 80; tries++) {
+      final rr = 2 + g.nextInt(max(1, rows - 2));
+      if (rr >= rows) continue;
+      final c = g.nextInt(rowLen(rr));
+      if (isColor(grid[rr][c])) {
+        grid[rr][c] = chainBase + grid[rr][c]!;
+        chain++;
+      }
+    }
     // Yavrular: en üst üç sırada, sütunlara yayılmış (kazmak gerekir).
     var chicks = 0;
     final nCh = cfg.chickCount;
@@ -492,14 +599,26 @@ class BubbleGame {
     }
     chickTotal = chicks;
     chicksSaved = 0;
+    // Patron: üçüncü sıranın ortasında 7 hücrelik dev balon.
+    bossCenter = null;
+    bossHp = bossMaxHp = bossShots = 0;
+    if (cfg.boss && rows >= 4) {
+      bossCenter = (2, cols ~/ 2);
+      for (final (a, b) in bossCells()) {
+        grid[a][b] = bossCell;
+      }
+      bossHp = bossMaxHp = cfg.bossHp;
+    }
     initialCount = bubbleCount;
     // engeller az da olsa ek hamle verir
     totalMoves =
         movesFor(initialCount, cfg) +
         (stoneCount * 0.12).ceil() +
-        (ice * 0.5 + virus * 0.5 + cham * 0.25).ceil();
+        (ice * 0.5 + virus * 0.5 + cham * 0.25 + chain * 0.3).ceil();
     // kurtarma bölümünde tüm ızgarayı temizlemek gerekmez: daha az hamle
     if (cfg.rescue) totalMoves = max(15, (totalMoves * 0.42).ceil());
+    // patron bölümünde ızgarayı temizlemek gerekmez; hamle patronun canına göre
+    if (bossMaxHp > 0) totalMoves = (bossMaxHp * bossMovesPerHp).ceil() + 10;
     if (cfg.endless) totalMoves = 1; // hamle sınırı yok
     movesLeft = totalMoves;
     current = pickColor();
@@ -520,6 +639,7 @@ class BubbleGame {
     comboText = null;
     time = 0;
     impactPos = null;
+    _pendingChains.clear();
     shake = 0;
     goldPopped = 0;
     iceBroken = 0;
@@ -531,6 +651,10 @@ class BubbleGame {
     superShots = 0;
     praise = null;
     wonAt = null;
+    bossHitT = 9;
+    bossDefeatedAt = null;
+    bossDeathPos = null;
+    chainBroken = 0;
     _generate();
   }
 
@@ -560,7 +684,11 @@ class BubbleGame {
       ..missCount = missCount
       ..rowsAdded = rowsAdded
       ..chickTotal = chickTotal
-      ..chicksSaved = chicksSaved;
+      ..chicksSaved = chicksSaved
+      ..bossCenter = bossCenter
+      ..bossHp = bossHp
+      ..bossMaxHp = bossMaxHp
+      ..bossShots = bossShots;
   }
 
   /// İpucu: sıradaki topla en çok balon eksilten nişan açısını bulur
@@ -585,7 +713,8 @@ class BubbleGame {
       final val =
           gained +
           s.iceBroken * 0.5 +
-          (s.chicksSaved - chicksSaved) * 4 -
+          (s.chicksSaved - chicksSaved) * 4 +
+          (bossHp - s.bossHp) * 0.6 -
           (a + pi / 2).abs() * 0.01;
       if (val > bestVal) {
         bestVal = val;
@@ -661,9 +790,9 @@ class BubbleGame {
     for (var row = 0; row < grid.length; row++) {
       for (var c = 0; c < rowLen(row); c++) {
         final v = grid[row][c];
-        if (isColor(v) &&
+        if ((isColor(v) || isChain(v)) &&
             neighbors(row, c).any((n) => grid[n.$1][n.$2] == null)) {
-          exposed.add(v!);
+          exposed.add(shownColor(v!));
         }
       }
     }
@@ -700,6 +829,7 @@ class BubbleGame {
     }
     armed = ShotKind.normal;
     _firePopped = 0;
+    _bossHitCells.clear();
     _shotColors.clear();
     ballPos = shooter;
     ballVel = Offset(cos(aimAngle), sin(aimAngle)) * speed;
@@ -732,7 +862,7 @@ class BubbleGame {
       }
     }
     _pop(cells);
-    _dropFloating();
+    settle();
     if (movesLeft <= 0) movesLeft = 3;
     state = GameState.playing;
     if (bubbleCount == 0) _checkEnd();
@@ -743,6 +873,7 @@ class BubbleGame {
     dt = min(dt, 1 / 30);
     time += dt;
     impactT += dt;
+    bossHitT += dt;
     if (shake > 0) shake = max(0, shake - dt);
     if (praiseT > 0) {
       praiseT -= dt;
@@ -921,8 +1052,8 @@ class BubbleGame {
     _finishShot(cluster.length >= 3 ? _pop(cluster) : 0, cracked: cracked);
   }
 
-  /// Bu bölümde kırılan buz ve yok edilen virüs sayısı.
-  int iceBroken = 0, virusKilled = 0;
+  /// Bu bölümde kırılan buz, yok edilen virüs ve kopan zincir sayısı.
+  int iceBroken = 0, virusKilled = 0, chainBroken = 0;
 
   /// Iska atıştan sonra virüs, yanındaki bir renkli balonu virüse çevirir.
   void _spreadVirus() {
@@ -957,7 +1088,7 @@ class BubbleGame {
 
   /// Verilen hücrelerin komşusu olan buzları kırar; kırılan sayıyı döner.
   int _crackAround(Iterable<Cell> cells) {
-    var n = 0;
+    var n = 0, chains = 0;
     for (final (a, b) in cells) {
       for (final nb in neighbors(a, b)) {
         final w = grid[nb.$1][nb.$2];
@@ -968,6 +1099,8 @@ class BubbleGame {
             Particle(cellCenter(nb.$1, nb.$2), Offset.zero, -1, false),
           );
           n++;
+        } else if (isChain(w) && _pendingChains.add(nb)) {
+          chains++;
         }
       }
     }
@@ -975,7 +1108,36 @@ class BubbleGame {
       iceBroken += n;
       onSfx?.call('ice');
     }
-    return n;
+    return n + chains;
+  }
+
+  /// Bu atışta zinciri kopacak balonlar. Zincir, düşme hesabından sonra
+  /// kopar: zincirli balon o atışta tuttuklarıyla birlikte yerinde kalır.
+  final Set<Cell> _pendingChains = {};
+
+  void _breakChains() {
+    var n = 0;
+    for (final (a, b) in _pendingChains) {
+      final w = grid[a][b];
+      if (!isChain(w)) continue;
+      grid[a][b] = w! - chainBase;
+      // kopan zincir: gri halka efekti
+      particles.add(Particle(cellCenter(a, b), Offset.zero, -2, false));
+      n++;
+    }
+    _pendingChains.clear();
+    if (n > 0) {
+      chainBroken += n;
+      onSfx?.call('chain');
+    }
+  }
+
+  /// Testler için: atış sonundaki gibi kopan balonları düşürür ve bekleyen
+  /// zincirleri koparır; düşen sayısını döner.
+  int settle() {
+    final d = _dropFloating();
+    _breakChains();
+    return d;
   }
 
   /// Bir hücre ve çevresindeki iki halka (patlama alanı).
@@ -1010,6 +1172,47 @@ class BubbleGame {
     onSfx?.call('chick');
   }
 
+  void Function(int damage)? onBossHit;
+
+  /// Patrona hasar verir (yenilince bölüm [_checkEnd] ile kazanılır).
+  void _damageBoss(int dmg) {
+    if (!bossAlive || dmg <= 0) return;
+    bossHp = max(0, bossHp - dmg);
+    bossHitT = 0;
+    floats.add(FloatText(bossPos + Offset(0, r * 2.2), '-$dmg', 0));
+    onBossHit?.call(dmg);
+    onSfx?.call('boss');
+  }
+
+  /// Patron saldırısı: çevresindeki boş hücrelere yeni balonlar çağırır.
+  void _bossSpawn() {
+    final c = bossCenter;
+    if (c == null || !bossAlive) return;
+    final empty = [
+      for (final cell in blastArea(c.$1, c.$2))
+        if (grid[cell.$1][cell.$2] == null) cell,
+    ]..shuffle(rnd);
+    final n = min(empty.length, bossAngry ? 7 : 5);
+    final present = _presentColors().toList();
+    var col = 0;
+    for (var i = 0; i < n; i++) {
+      final (a, b) = empty[i];
+      // ikişer ikişer aynı renk: üçüncüyü atan oyuncu patrona vurabilsin
+      if (i.isEven) {
+        col =
+            present.isNotEmpty && rnd.nextDouble() < 0.6
+                ? present[rnd.nextInt(present.length)]
+                : rnd.nextInt(cfg.colors);
+      }
+      grid[a][b] = col;
+      particles.add(Particle(cellCenter(a, b), Offset.zero, col, false));
+    }
+    if (n > 0) {
+      floats.add(FloatText(bossPos + Offset(0, -r * 2.6), 'PATRON!', 0));
+      onSfx?.call('row');
+    }
+  }
+
   void _awardGold(Offset at) {
     goldPopped++;
     floats.add(FloatText(at, '+$goldCoins', 2));
@@ -1022,13 +1225,23 @@ class BubbleGame {
   int _pop(Iterable<Cell> cells) {
     var n = 0;
     var stones = false, bombs = false;
+    var bossDmg = 0; // patrona doğrudan vuruş ve değen balon hasarı
     final queue = cells.toList();
     final popped = <Cell>[];
     for (var i = 0; i < queue.length; i++) {
       final (a, b) = queue[i];
       final v = grid[a][b];
       if (v == null) continue;
+      if (v == bossCell) {
+        // patron yerinde kalır; aynı atışta her hücresi bir kez vurulur
+        if (_bossHitCells.add((a, b))) bossDmg += bossDirectHit;
+        continue;
+      }
       grid[a][b] = null;
+      if (bossAlive &&
+          neighbors(a, b).any((nb) => grid[nb.$1][nb.$2] == bossCell)) {
+        bossDmg++;
+      }
       if (v == chickCell) {
         _saveChick(cellCenter(a, b));
         continue; // yavru patlamaz, komşularını tetiklemez
@@ -1068,6 +1281,9 @@ class BubbleGame {
     }
     // patlayan balonların yanındaki buzlar çatlar
     _crackAround(popped);
+    // patlayan her balon patrona bir vurur; patrona değenler iki kat,
+    // doğrudan vuruş (Ateş/Lazer/Bomba) daha çok
+    _damageBoss(n + bossDmg);
     if (bombs) {
       onSfx?.call('bomb');
       shake = max(shake, 0.4);
@@ -1081,6 +1297,15 @@ class BubbleGame {
     for (var cc = 0; cc < rowLen(0); cc++) {
       if (grid[0][cc] != null && !anchored.contains((0, cc))) {
         anchored.addAll(_flood(0, cc, (a, b) => grid[a][b] != null));
+      }
+    }
+    // patron ve zincirli balonlar da tavana bağlıdır; tuttuklarını düşürmez
+    for (var a = 1; a < grid.length; a++) {
+      for (var b = 0; b < rowLen(a); b++) {
+        final v = grid[a][b];
+        if ((v == bossCell || isChain(v)) && !anchored.contains((a, b))) {
+          anchored.addAll(_flood(a, b, (x, y) => grid[x][y] != null));
+        }
       }
     }
     var dropped = 0;
@@ -1115,6 +1340,8 @@ class BubbleGame {
 
   void _finishShot(int popped, {int cracked = 0}) {
     final dropped = popped > 0 ? _dropFloating() : 0;
+    _damageBoss(dropped); // düşen balonlar da patrona vurur
+    _breakChains();
     if (popped > 0) {
       combo++;
       final pts = (popped * 10 + dropped * 20) * combo;
@@ -1176,6 +1403,14 @@ class BubbleGame {
         _addRow();
       }
     }
+    // patron her birkaç atışta (öfkeliyken daha sık) balon çağırır
+    if (bossAlive) {
+      bossShots++;
+      if (bossShots >= (bossAngry ? 2 : 3)) {
+        bossShots = 0;
+        _bossSpawn();
+      }
+    }
     _shiftChameleons();
     _checkEnd();
   }
@@ -1196,6 +1431,14 @@ class BubbleGame {
           }
         }
       }
+    }
+    if (bossMaxHp > 0) {
+      if (!bossAlive) {
+        _win();
+        return;
+      }
+      // ızgara boşaldıysa patron hemen yeni balon çağırır
+      if (bubbleCount < 4) _bossSpawn();
     }
     if (cfg.rescue && chickTotal > 0) {
       // renkli balon kalmadıysa hâlâ asılı yavrular kendiliğinden kurtulur
@@ -1226,7 +1469,7 @@ class BubbleGame {
       onSfx?.call('row');
       return;
     }
-    if (bubbleCount == 0) {
+    if (bubbleCount == 0 && bossMaxHp == 0) {
       _win();
       return;
     }
@@ -1246,6 +1489,18 @@ class BubbleGame {
   /// Bölüm kazanıldı: kalan taşlar, bombalar (kurtarmada kalan balonlar
   /// da) ufalanıp düşer; kalan hamleler puana dönüşür.
   void _win() {
+    if (bossMaxHp > 0) {
+      // patron patlar: büyük şok dalgaları ve sarsıntı
+      bossDefeatedAt = time;
+      bossDeathPos = bossPos;
+      for (final (a, b) in bossCells()) {
+        grid[a][b] = null;
+        bombBlasts.add((cellCenter(a, b), 0));
+      }
+      score += 2000;
+      shake = max(shake, 0.6);
+      onSfx?.call('bomb');
+    }
     for (var a = 0; a < grid.length; a++) {
       for (var b = 0; b < rowLen(a); b++) {
         final v = grid[a][b];
@@ -1272,6 +1527,10 @@ class BubbleGame {
     if (movesLeft > 0) {
       praise = 'HAMLE BONUSU +${movesLeft * 50}';
       praiseT = 1.6;
+    }
+    if (bossMaxHp > 0) {
+      praise = 'PATRON YENİLDİ!';
+      praiseT = 2.0;
     }
     state = GameState.won;
   }
@@ -1303,6 +1562,7 @@ class BubbleGame {
     if (n >= 16 && x < 0.12) return virusCell;
     if (n >= 24 && x < 0.15) return chamBase + color;
     if (n >= 12 && x < 0.17) return stone;
+    if (n >= 30 && x < 0.19) return chainBase + color;
     return color;
   }
 }

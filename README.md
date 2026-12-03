@@ -15,8 +15,10 @@ Flutter ile yazılmış Android bubble shooter oyunu.
 flutter pub get
 flutter analyze
 flutter test test/widget_test.dart test/screen_test.dart test/economy_test.dart test/levels_test.dart
-flutter build apk --release
+flutter build apk --release --no-tree-shake-icons
 ```
+
+`--no-tree-shake-icons` gerekli: Flutter 3.38'de simge fontu küçültülünce tüm Material simgeleri kutu (□) olarak görünüyor.
 
 Zorluk dengesi (yavaş, bot oynar):
 ```

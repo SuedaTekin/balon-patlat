@@ -11,7 +11,9 @@ void main() {
   test('buz balon 40. bölümden itibaren gelir ve sayılır', () {
     expect(LevelConfig.forLevel(39).iceCount, 0);
     expect(LevelConfig.forLevel(40).iceCount, 3);
-    expect(LevelConfig.forLevel(500).iceCount, 8);
+    expect(LevelConfig.forLevel(499).iceCount, 8);
+    // patron bölümünde engeller yarıya iner
+    expect(LevelConfig.forLevel(500).iceCount, 4);
     final g = _game(40);
     expect(g.iceLeft, greaterThan(0));
     // buzlar temizlenmesi gereken balonlardan sayılır
@@ -47,7 +49,8 @@ void main() {
     expect(LevelConfig.forLevel(71).virusCount, 1);
     expect(LevelConfig.forLevel(99).chamCount, 0);
     expect(LevelConfig.forLevel(101).chamCount, 2);
-    final g = _game(250);
+    expect(LevelConfig.forLevel(250).virusCount, 0, reason: 'patron bölümü');
+    final g = _game(251);
     expect(g.virusLeft, greaterThan(0));
     var cham = 0;
     for (final row in g.grid) {
@@ -87,7 +90,11 @@ void main() {
       g.update(1 / 60);
     }
     expect(g.grid[0][1], virusCell, reason: 'virüs yanındaki balona yayılmalı');
-    expect(g.grid[0][9], chamBase + 1, reason: 'bukalemun sıradaki renge geçmeli');
+    expect(
+      g.grid[0][9],
+      chamBase + 1,
+      reason: 'bukalemun sıradaki renge geçmeli',
+    );
   });
 
   test('sadece virüs kalınca bölüm kazanılır', () {

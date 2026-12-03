@@ -9,11 +9,13 @@ import 'game.dart';
 import 'progress.dart';
 import 'theme.dart';
 
-/// Bölüm türü rengi: normal camgöbeği, zor kırmızı, çok zor mor.
+/// Bölüm türü rengi: normal camgöbeği, zor kırmızı, çok zor mor, patron
+/// turuncu.
 Color kindColor(LevelKind k) => switch (k) {
   LevelKind.normal => LP.cyan,
   LevelKind.hard => const Color(0xFFFF3D6E),
   LevelKind.superHard => const Color(0xFFB45CFF),
+  LevelKind.boss => const Color(0xFFFF8A1F),
 };
 
 String boosterName(Booster b) => switch (b) {

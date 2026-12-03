@@ -9,7 +9,7 @@ import 'cloud/ui_common.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const appVersion = '1.14.0';
+const appVersion = '1.15.0';
 
 Future<void> showSettings(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _SettingsDialog());
@@ -129,6 +129,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           'Atış İpucu',
           Sfx.hints,
           (v) => Sfx.set(hints: v),
+        ),
+        _switch(
+          Icons.visibility_rounded,
+          'Renk Körü Modu',
+          Sfx.colorblind,
+          (v) => Sfx.set(colorblind: v),
         ),
         const SizedBox(height: 6),
         _link(Icons.restore_rounded, 'Satın Alımları Geri Yükle', () async {

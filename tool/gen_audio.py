@@ -194,4 +194,19 @@ save("chick", mix(
     [0] * int(0.11 * SR) + chirp(2400, 3600, 0.07, 0.25),
     [0] * int(0.2 * SR) + tone(lambda t: note_hz(84) * (1 + t * 1.5), 0.25, wave_fn=tri, vol=0.14),
 ))
+
+# patron vuruldu: kalın "bom" + kısa homurtu (sona eklendi)
+save("boss", lowpass(mix(
+    tone(lambda t: 110 - t * 160, 0.26, wave_fn=math.sin, vol=0.6),
+    tone(lambda t: 72 + 18 * math.sin(t * 60), 0.3, wave_fn=sq, vol=0.18),
+    noise(0.06, 0.35, 2.5),
+), 0.25))
+# zincir koptu: metalik iki şıngırtı (sona eklendi)
+save("chain", mix(
+    highpass(noise(0.05, 0.5, 3.0), 0.8),
+    tone(lambda t: 1568, 0.16, wave_fn=tri, vol=0.2),
+    tone(lambda t: 2349, 0.12, wave_fn=math.sin, vol=0.14),
+    [0] * int(0.07 * SR) + tone(lambda t: 1760, 0.16, wave_fn=tri, vol=0.18),
+    [0] * int(0.07 * SR) + highpass(noise(0.04, 0.4, 3.0), 0.8),
+))
 print("ok")
