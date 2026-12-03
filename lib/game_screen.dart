@@ -10,6 +10,7 @@ import 'level_intro.dart';
 import 'progress.dart';
 import 'settings.dart';
 import 'skins.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'tutorial.dart';
 import 'widgets.dart';
@@ -95,6 +96,7 @@ class _GameScreenState extends State<GameScreen>
         !game.aiming &&
         !_paused &&
         _tips.isEmpty &&
+        _dlgStep < 0 &&
         (_intro == null || tutAim) &&
         (Sfx.hints || tutAim);
     if (!idle) {
@@ -126,6 +128,16 @@ class _GameScreenState extends State<GameScreen>
     game.onChick = () {
       Progress.addStat('chick');
       Sfx.haptic(2);
+      _say(
+        const ['Kardeşim kurtuldu!', 'Yaşasın, özgürsün!'],
+        Mood.cheer,
+        force: true,
+      );
+    };
+    game.onBossHit = (dmg) {
+      if (dmg >= 8) {
+        _say(const ['Tam isabet!', 'Sallandı!', 'Vur, vur!'], Mood.cheer);
+      }
     };
     game.onSfx = (e) {
       if (e == 'bomb') Progress.addStat('bomb');
@@ -141,6 +153,13 @@ class _GameScreenState extends State<GameScreen>
       Progress.addStat('pop', popped + dropped);
       if (dropped > 0) Progress.addStat('drop', dropped);
       if (combo >= 3) Progress.addStat('combo3');
+      if (combo >= 3) {
+        _say(['Kombo x$combo!', 'Durma, devam!', 'Kombo ustası!'], Mood.cheer);
+      } else if (popped + dropped >= 10) {
+        _say(const ['Harikasın!', 'Müthiş atış!', 'Vay canına!'], Mood.cheer);
+      } else if (dropped >= 4) {
+        _say(const ['Hepsi düştü!', 'Güzel düşürdün!'], Mood.happy);
+      }
       colors.forEach((c, n) => Progress.addStat('pop_c$c', n));
       Progress.save();
     };
@@ -181,6 +200,44 @@ class _GameScreenState extends State<GameScreen>
   int _tutShots = 0;
   double _tutT = 0;
 
+  /// Pıtır'ın konuşması: söz, kalan süre ve o anki ruh hâli.
+  String? _speech;
+  double _speechT = 0;
+  Mood _speechMood = Mood.happy;
+  final _rnd = Random();
+  bool _saidLowMoves = false, _saidDanger = false;
+
+  /// Patron öncesi konuşma adımı (-1: yok).
+  int _dlgStep = -1;
+  bool _dlgChecked = false;
+
+  /// Pıtır konuşur; [force] değilse önceki söz bitmeden yenisini söylemez.
+  void _say(List<String> options, Mood mood, {bool force = false}) {
+    if (!force && _speechT > 0.6) return;
+    _speech = options[_rnd.nextInt(options.length)];
+    _speechMood = mood;
+    _speechT = 2.2;
+  }
+
+  /// Pıtır'ın o anki ruh hâli (konuşurken sözün hâli).
+  Mood get _pitirMood {
+    if (game.state == GameState.won) return Mood.cheer;
+    if (game.state != GameState.playing) return Mood.sad;
+    if (_speechT > 0) return _speechMood;
+    if (_dangerRows <= 2 || (!widget.endless && game.movesLeft <= 3)) {
+      return Mood.worried;
+    }
+    return Mood.idle;
+  }
+
+  /// En alttaki balonla tehlike çizgisi arasındaki boş sıra sayısı.
+  int get _dangerRows {
+    for (var row = game.grid.length - 1; row >= 0; row--) {
+      if (game.grid[row].any((v) => v != null)) return game.maxRows - 1 - row;
+    }
+    return 99;
+  }
+
   void _finishTutorial() {
     _tut = null;
     Tips.mark(Tips.tutorial);
@@ -199,7 +256,7 @@ class _GameScreenState extends State<GameScreen>
     final cfg = LevelConfig.forLevel(level);
     if (cfg.boss) {
       return (
-        'PATRON BÖLÜMÜ',
+        trUpper(bossName(level)),
         'Patronun ${cfg.bossHp} canı var! Yanındaki balonlar iki kat vurur — '
             'ilk galibiyette +${cfg.bonusCoins} altın!',
         kindColor(cfg.kind),
@@ -397,11 +454,37 @@ class _GameScreenState extends State<GameScreen>
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     _clock += dt;
-    // tanıtım kartı açıkken oyun durur
-    if (!_paused && _tips.isEmpty) game.update(dt);
+    // tanıtım kartı ya da patron konuşması açıkken oyun durur
+    if (!_paused && _tips.isEmpty && _dlgStep < 0) game.update(dt);
     _applyStart();
+    if (!_dlgChecked && _startApplied && _tips.isEmpty) {
+      _dlgChecked = true;
+      if (game.cfg.boss && !Tips.has('dlg_${widget.level}')) _dlgStep = 0;
+    }
+    if (_speechT > 0 && !_paused) _speechT -= dt;
+    if (game.state == GameState.playing && _tips.isEmpty) {
+      if (!widget.endless && game.movesLeft == 5 && !_saidLowMoves) {
+        _saidLowMoves = true;
+        _say(
+          const ['Son 5 hamle, dikkat!', 'Hamleler azalıyor!'],
+          Mood.worried,
+          force: true,
+        );
+      }
+      final dr = _dangerRows;
+      if (dr <= 2 && !_saidDanger) {
+        _saidDanger = true;
+        _say(
+          const ['Çizgiye çok yaklaştılar!', 'Dikkat, tehlike!'],
+          Mood.worried,
+          force: true,
+        );
+      } else if (dr >= 4) {
+        _saidDanger = false;
+      }
+    }
     _updateHint(dt);
-    if (_intro != null && _tips.isEmpty && !_paused) {
+    if (_intro != null && _tips.isEmpty && _dlgStep < 0 && !_paused) {
       _introLeft -= dt;
       if (_introLeft <= 0) _intro = null;
     }
@@ -455,6 +538,9 @@ class _GameScreenState extends State<GameScreen>
     _adContinueUsed = false;
     _adDoubled = false;
     _endlessSaved = false;
+    _saidLowMoves = false;
+    _saidDanger = false;
+    _speechT = 0;
     // başlangıç güçlendiricileri tek seferliktir; yeniden başlamada gelmez
     _startQueue.clear();
     _prepaid = null;
@@ -462,7 +548,7 @@ class _GameScreenState extends State<GameScreen>
 
   // ---------------- kullanıcı girişi ----------------
   void _onDown(PointerDownEvent e) {
-    if (_tips.isNotEmpty) return;
+    if (_tips.isNotEmpty || _dlgStep >= 0) return;
     if ((e.localPosition - game.nextPos).distance < game.ur * 1.8) {
       game.swap();
       Sfx.haptic(0);
@@ -700,8 +786,26 @@ class _GameScreenState extends State<GameScreen>
               ),
               if (_intro != null &&
                   _tips.isEmpty &&
+                  _dlgStep < 0 &&
                   game.state == GameState.playing)
                 _introBanner(_intro!),
+              if (_dlgStep >= 0 &&
+                  _tips.isEmpty &&
+                  game.state == GameState.playing)
+                BossDialogCard(
+                  level: widget.level,
+                  step: _dlgStep,
+                  time: _clock,
+                  onNext:
+                      () => setState(() {
+                        Sfx.play('click');
+                        if (++_dlgStep >= bossDialog(widget.level).length) {
+                          _dlgStep = -1;
+                          Tips.mark('dlg_${widget.level}');
+                          _say(const ['Hadi, vur şuna!'], Mood.cheer);
+                        }
+                      }),
+                ),
               if (_tut != null &&
                   _tips.isEmpty &&
                   !_paused &&
@@ -1087,7 +1191,14 @@ class _GameScreenState extends State<GameScreen>
                   },
                   child: CustomPaint(
                     size: Size(c.maxWidth, c.maxHeight),
-                    painter: GamePainter(game, _theme, _tut == TutStep.swap),
+                    painter: GamePainter(
+                      game,
+                      _theme,
+                      _tut == TutStep.swap,
+                      _pitirMood,
+                      _speechT > 0 ? _speech : null,
+                      _speechT.clamp(0.0, 0.3) / 0.3,
+                    ),
                   ),
                 ),
                 if (game.praise != null) _praiseBanner(),
@@ -1235,6 +1346,43 @@ class _GameScreenState extends State<GameScreen>
   }
 
   // ---------------- bitiş ekranları ----------------
+  /// Zafer ekranında Pıtır'ın sözü.
+  String _winLine() {
+    if (game.cfg.boss) return '${bossName(widget.level)} yenildi! Diyar özgür!';
+    if (game.cfg.rescue) return 'Kardeşlerimi kurtardın! Sağ ol, nişancım!';
+    if (widget.daily) return 'Bugünün meydan okuması da bizden!';
+    return switch (game.stars) {
+      3 => 'Mükemmel atışlar! Sen bir efsanesin!',
+      2 => 'Çok iyiydi! Yola devam!',
+      _ => 'Başardık! Kardeşlerime bir adım daha yakınız!',
+    };
+  }
+
+  /// Pıtır ve konuşma balonu (zafer/yenilgi ekranları).
+  Widget _pitirLine(Mood mood, String text) => Row(
+    children: [
+      PitirAvatar(size: 84, mood: mood),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            text,
+            style: outfit(
+              15,
+              w: FontWeight.w800,
+              color: const Color(0xFF2A1450),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _victory() {
     final s = game.stars;
     return _Backdrop(
@@ -1250,7 +1398,9 @@ class _GameScreenState extends State<GameScreen>
             ledge: LP.goldLedge,
             textColor: const Color(0xFF3D2400),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          _pitirLine(Mood.cheer, _winLine()),
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1450,11 +1600,12 @@ class _GameScreenState extends State<GameScreen>
             ledge: LP.rubyLedge,
             textColor: const Color(0xFF4A0018),
           ),
-          const SizedBox(height: 14),
-          const SizedBox(
-            width: 130,
-            height: 130,
-            child: CustomPaint(painter: _SadBubble()),
+          const SizedBox(height: 12),
+          _pitirLine(
+            Mood.sad,
+            danger
+                ? 'Balonlar çok yaklaştı… Bir daha deneyelim!'
+                : 'Az kaldı! Pes etmek yok, kardeşlerim bekliyor!',
           ),
           const SizedBox(height: 6),
           Text('Seviye ${widget.level}', style: outfit(20, color: LP.muted)),
@@ -1928,59 +2079,6 @@ class _StarBall extends StatelessWidget {
   }
 }
 
-class _SadBubble extends CustomPainter {
-  const _SadBubble();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.width * 0.45;
-    drawBubble(canvas, c, r, const Color(0xFFFF6E98));
-    final dark = Paint()..color = const Color(0xFF2A0A1C);
-    final white = Paint()..color = Colors.white;
-    for (final dx in [-r * 0.32, r * 0.32]) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: c + Offset(dx, -r * 0.05),
-          width: r * 0.3,
-          height: r * 0.24,
-        ),
-        white,
-      );
-      canvas.drawCircle(c + Offset(dx, -r * 0.02), r * 0.08, dark);
-    }
-    final mouth =
-        Path()
-          ..moveTo(c.dx - r * 0.22, c.dy + r * 0.38)
-          ..quadraticBezierTo(
-            c.dx,
-            c.dy + r * 0.16,
-            c.dx + r * 0.22,
-            c.dy + r * 0.38,
-          );
-    canvas.drawPath(
-      mouth,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = r * 0.08
-        ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFF2A0A1C),
-    );
-    // gözyaşı
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: c + Offset(-r * 0.42, r * 0.22),
-        width: r * 0.13,
-        height: r * 0.2,
-      ),
-      Paint()..color = const Color(0xFF7FE8FF),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 // =================== bölge temaları ===================
 
 /// Oyun ekranının arka planı her bölgede (10 bölüm) değişir.
@@ -2042,9 +2140,17 @@ class GamePainter extends CustomPainter {
     this.g, [
     this.theme = const FieldTheme('', [], bubbleColors),
     this.highlightNext = false,
+    this.pitir,
+    this.speech,
+    this.speechAlpha = 1,
   ]);
   final BubbleGame g;
   final FieldTheme theme;
+
+  /// Atıcının yanındaki Pıtır'ın ruh hâli (null: çizilmez) ve konuşması.
+  final Mood? pitir;
+  final String? speech;
+  final double speechAlpha;
 
   /// Öğretici: sıradaki balonu (takas) parlayan halkayla gösterir.
   final bool highlightNext;
@@ -3171,6 +3277,28 @@ class GamePainter extends CustomPainter {
             spark,
           );
         }
+        // balon kabuğu parçaları: dönerek savrulan renkli kırıntılar
+        if (p.color >= 0 && p.color < bubbleColors.length) {
+          final shard = Paint()..color = col.withValues(alpha: 1 - k);
+          for (var i = 0; i < 5; i++) {
+            final a = i * 2 * pi / 5 + p.pos.dy * 0.13;
+            final d = r * (0.5 + k * 2.2);
+            final q = p.pos + Offset(cos(a) * d, sin(a) * d + k * k * r * 1.5);
+            canvas.save();
+            canvas.translate(q.dx, q.dy);
+            canvas.rotate(a + k * 6);
+            canvas.drawPath(
+              Path()
+                ..moveTo(-r * 0.22, -r * 0.08)
+                ..quadraticBezierTo(0, -r * 0.22, r * 0.22, -r * 0.06)
+                ..lineTo(r * 0.12, r * 0.1)
+                ..lineTo(-r * 0.16, r * 0.08)
+                ..close(),
+              shard,
+            );
+            canvas.restore();
+          }
+        }
       }
     }
 
@@ -3481,7 +3609,8 @@ class GamePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, s + Offset(u * 1.9, -u * 0.35 - pulse * u * 0.1));
+      // atıcının üstünde ortalı (sağda Pıtır oturuyor)
+      tp.paint(canvas, s + Offset(-tp.width / 2, -u * 2.75 - pulse * u * 0.1));
     }
     final tip = s + dir * u * 2.05;
     final side = Offset(-dir.dy, dir.dx);
@@ -3562,6 +3691,25 @@ class GamePainter extends CustomPainter {
     final swapC = g.nextPos + Offset(0, u * 1.45);
     canvas.drawCircle(swapC, u * 0.45, Paint()..color = LP.surfaceHighest);
     _icon(canvas, Icons.sync_rounded, swapC, u * 0.6, LP.onSurface);
+
+    // Pıtır: atıcının sağında oturur, olaylara tepki verir
+    final mood = pitir;
+    if (mood != null) {
+      final pc = s + Offset(u * 4.6, u * 0.55);
+      drawPitir(canvas, pc, u * 1.05, mood, g.time);
+      final say = speech;
+      if (say != null) {
+        drawSpeech(
+          canvas,
+          pc - Offset(0, u * 1.0),
+          say,
+          u * 0.5,
+          minX: size.width * 0.35,
+          maxX: size.width,
+          alpha: speechAlpha,
+        );
+      }
+    }
   }
 
   bool _near(Offset pos) {

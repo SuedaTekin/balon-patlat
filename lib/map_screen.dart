@@ -9,6 +9,7 @@ import 'game.dart';
 import 'level_intro.dart';
 import 'audio.dart';
 import 'progress.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -668,6 +669,23 @@ class _MapTabState extends State<MapTab> {
                   _ => '🔥 ÇOK ZOR',
                 }, style: outfit(12, color: Colors.white)),
               ),
+        ),
+        // Pıtır, oyuncunun bulunduğu bölümün yanında bekler
+        centered(
+          p +
+              Offset(
+                p.dx < MediaQuery.sizeOf(context).width / 2 ? 92 : -92,
+                -6,
+              ),
+          IgnorePointer(
+            child: PitirAvatar(
+              size: 70,
+              mood:
+                  LevelConfig.kindOf(level) == LevelKind.boss
+                      ? Mood.worried
+                      : Mood.happy,
+            ),
+          ),
         ),
         centered(
           p + const Offset(0, 68),

@@ -18,6 +18,7 @@ import 'progress.dart';
 import 'settings.dart';
 import 'quests.dart';
 import 'shop_tab.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -52,7 +53,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) _topBarKey.currentState?.refresh();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeWelcome());
+    // ilk açılış: önce hikâye, sonra giriş paneli
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await StoryScreen.showIfNew(context);
+      if (mounted) await _maybeWelcome();
+    });
   }
 
   /// İlk açılışta giriş paneli: Google / giriş / kayıt / misafir.

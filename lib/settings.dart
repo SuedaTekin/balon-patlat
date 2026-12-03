@@ -6,10 +6,11 @@ import 'billing.dart';
 import 'cloud/cloud.dart';
 import 'cloud/config.dart';
 import 'cloud/ui_common.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const appVersion = '1.15.0';
+const appVersion = '1.16.0';
 
 Future<void> showSettings(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _SettingsDialog());
@@ -137,6 +138,13 @@ class _SettingsDialogState extends State<_SettingsDialog> {
           (v) => Sfx.set(colorblind: v),
         ),
         const SizedBox(height: 6),
+        _link(
+          Icons.auto_stories_rounded,
+          'Hikâyeyi İzle',
+          () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const StoryScreen())),
+        ),
         _link(Icons.restore_rounded, 'Satın Alımları Geri Yükle', () async {
           await Billing.restore();
           if (context.mounted) toast(context, 'Satın alımlar kontrol edildi.');

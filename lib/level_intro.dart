@@ -4,6 +4,7 @@ import 'audio.dart';
 import 'game.dart';
 import 'game_screen.dart';
 import 'progress.dart';
+import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -436,7 +437,7 @@ class _LevelIntroState extends State<_LevelIntro> {
             color: Color(0xFFFF8A1F),
             size: 20,
           ),
-          'Patronu yen (${cfg.bossHp} can)',
+          '${bossName(cfg.level)} ile savaş (${cfg.bossHp} can)',
         )
       else if (cfg.rescue)
         _chip(

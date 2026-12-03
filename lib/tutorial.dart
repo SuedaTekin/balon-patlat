@@ -17,6 +17,10 @@ class Tips {
   /// İlk oyun öğreticisinin anahtarı.
   static const tutorial = 'tutorial';
 
+  /// Cihaz kaydı yüklendi mi? (Testlerde yüklenmez; ilk açılış hikâyesi
+  /// gibi tam ekran tanıtımlar o zaman gösterilmez.)
+  static bool get ready => _p != null;
+
   static Future<void> load() async {
     final p = _p = await SharedPreferences.getInstance();
     final saved = p.getStringList('tips');

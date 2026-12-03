@@ -6,6 +6,7 @@ import 'package:balon_patlat/home.dart';
 import 'package:balon_patlat/level_intro.dart';
 import 'package:balon_patlat/audio.dart';
 import 'package:balon_patlat/progress.dart';
+import 'package:balon_patlat/story.dart';
 import 'package:balon_patlat/tutorial.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,9 +268,24 @@ void main() {
     expect(Tips.has('boss'), isTrue);
     expect(find.text('PATRON'), findsOneWidget);
     expect(find.text('PATRON ${g.bossHp}/${g.bossMaxHp}'), findsOneWidget);
-    expect(find.text('PATRON BÖLÜMÜ'), findsOneWidget);
+    // patron konuşması: önce patron, sonra Pıtır; oyun durur
+    expect(find.text('ŞİŞKO ŞİŞİRGEÇ'), findsOneWidget);
+    final t0 = g.time;
+    await t.pump(const Duration(milliseconds: 300));
+    expect(g.time, t0);
+    await t.tap(find.text('DEVAM'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('PITIR'), findsOneWidget);
+    await t.tap(find.text('SAVAŞ!'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(Tips.has('dlg_50'), isTrue);
+    expect(find.text('SAVAŞ!'), findsNothing);
+    // tanıtım yazısında patronun adı
+    expect(find.text('ŞİŞKO ŞİŞİRGEÇ'), findsOneWidget);
     await t.pump(const Duration(seconds: 3)); // tanıtım yazısı kapanır
-    expect(find.text('PATRON BÖLÜMÜ'), findsNothing);
+    expect(find.text('ŞİŞKO ŞİŞİRGEÇ'), findsNothing);
   });
 
   testWidgets('zincirli balon bölümü renk körü modunda çizilir', (t) async {
@@ -281,5 +297,39 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('ANLADIM'), findsNothing);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('hikâye ekranı sayfa sayfa ilerler ve kapanır', (t) async {
+    await phone(t);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder:
+              (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed:
+                      () => Navigator.push(
+                        ctx,
+                        MaterialPageRoute(builder: (_) => const StoryScreen()),
+                      ),
+                  child: const Text('aç'),
+                ),
+              ),
+        ),
+      ),
+    );
+    await t.tap(find.text('aç'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('BALON DİYARI'), findsOneWidget);
+    await t.tap(find.text('DEVAM'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('KÖTÜ BALON KRAL'), findsOneWidget);
+    await t.tap(find.text('DEVAM'));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.text('MACERAYA BAŞLA!'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(StoryScreen), findsNothing);
   });
 }
