@@ -7,6 +7,7 @@ import 'game.dart';
 import 'game_screen.dart';
 import 'theme.dart';
 import 'tutorial.dart';
+import 'wardrobe.dart';
 
 // =================== Pıtır: oyunun kahramanı ===================
 //
@@ -20,7 +21,19 @@ enum Mood { idle, happy, cheer, worried, sad }
 
 /// Pıtır'ı çizer: pilot gözlüklü, kırmızı atkılı civciv. [t] animasyon
 /// zamanı (nefes, atkı dalgalanması, kanat çırpma).
-void drawPitir(Canvas canvas, Offset c, double r, Mood mood, double t) {
+///
+/// [look] verilmezse oyuncunun gardıroptan seçtiği kıyafet giyilir.
+void drawPitir(
+  Canvas canvas,
+  Offset c,
+  double r,
+  Mood mood,
+  double t, {
+  PitirLook? look,
+}) {
+  look ??= PitirLook.current;
+  final scarfBox = Rect.fromCircle(center: c, radius: r);
+  final shadeScarf = Paint()..color = Colors.black.withValues(alpha: 0.18);
   const body = Color(0xFFFFD83D);
   const shade = Color(0xFFF2A900);
   const ink = Color(0xFF3A2400);
@@ -44,27 +57,27 @@ void drawPitir(Canvas canvas, Offset c, double r, Mood mood, double t) {
   );
 
   // atkı uçları (arkada, rüzgârda dalgalanır)
-  const scarf = Color(0xFFFF3D6E);
+  final scarf = scarfPaint(look.scarf, scarfBox);
   final wave = sin(t * 6) * r * 0.08;
-  canvas.drawPath(
-    Path()
-      ..moveTo(c.dx + r * 0.4, c.dy + r * 0.44)
-      ..quadraticBezierTo(
-        c.dx + r * 0.85,
-        c.dy + r * 0.36 + wave,
-        c.dx + r * 1.1,
-        c.dy + r * 0.56 - wave,
-      )
-      ..lineTo(c.dx + r * 1.02, c.dy + r * 0.72 - wave)
-      ..quadraticBezierTo(
-        c.dx + r * 0.78,
-        c.dy + r * 0.58 + wave,
-        c.dx + r * 0.42,
-        c.dy + r * 0.6,
-      )
-      ..close(),
-    Paint()..color = const Color(0xFFD0144A),
-  );
+  final tails =
+      Path()
+        ..moveTo(c.dx + r * 0.4, c.dy + r * 0.44)
+        ..quadraticBezierTo(
+          c.dx + r * 0.85,
+          c.dy + r * 0.36 + wave,
+          c.dx + r * 1.1,
+          c.dy + r * 0.56 - wave,
+        )
+        ..lineTo(c.dx + r * 1.02, c.dy + r * 0.72 - wave)
+        ..quadraticBezierTo(
+          c.dx + r * 0.78,
+          c.dy + r * 0.58 + wave,
+          c.dx + r * 0.42,
+          c.dy + r * 0.6,
+        )
+        ..close();
+  canvas.drawPath(tails, scarf);
+  canvas.drawPath(tails, shadeScarf);
 
   // kanatlar
   final flap =
@@ -135,13 +148,12 @@ void drawPitir(Canvas canvas, Offset c, double r, Mood mood, double t) {
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.16
       ..strokeCap = StrokeCap.round
-      ..color = scarf,
+      ..shader = scarf.shader
+      ..color = scarf.color,
   );
-  canvas.drawCircle(
-    c + Offset(r * 0.42, r * 0.47),
-    r * 0.12,
-    Paint()..color = const Color(0xFFE0245A),
-  );
+  final knot = c + Offset(r * 0.42, r * 0.47);
+  canvas.drawCircle(knot, r * 0.12, scarf);
+  canvas.drawCircle(knot, r * 0.12, shadeScarf);
 
   // tepe tüyü
   canvas.drawArc(
@@ -242,6 +254,9 @@ void drawPitir(Canvas canvas, Offset c, double r, Mood mood, double t) {
       Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
   }
+
+  // gardıroptan şapka
+  drawHat(canvas, c, r, look.hat, t);
 
   // yanaklar
   final blush =
@@ -353,9 +368,17 @@ void drawSpeech(
 
 /// Pıtır'ı bir widget olarak çizer; kendi kendine canlanır (nefes, zıplama).
 class PitirAvatar extends StatefulWidget {
-  const PitirAvatar({super.key, this.size = 80, this.mood = Mood.idle});
+  const PitirAvatar({
+    super.key,
+    this.size = 80,
+    this.mood = Mood.idle,
+    this.look,
+  });
   final double size;
   final Mood mood;
+
+  /// Giydirilecek kıyafet (null: oyuncunun seçtiği).
+  final PitirLook? look;
 
   @override
   State<PitirAvatar> createState() => _PitirAvatarState();
@@ -382,17 +405,19 @@ class _PitirAvatarState extends State<PitirAvatar>
       child: AnimatedBuilder(
         animation: _c,
         builder:
-            (context, _) =>
-                CustomPaint(painter: _PitirPainter(widget.mood, _c.value * 60)),
+            (context, _) => CustomPaint(
+              painter: _PitirPainter(widget.mood, _c.value * 60, widget.look),
+            ),
       ),
     );
   }
 }
 
 class _PitirPainter extends CustomPainter {
-  _PitirPainter(this.mood, this.t);
+  _PitirPainter(this.mood, this.t, this.look);
   final Mood mood;
   final double t;
+  final PitirLook? look;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -402,11 +427,12 @@ class _PitirPainter extends CustomPainter {
       size.width * 0.42,
       mood,
       t,
+      look: look,
     );
   }
 
   @override
-  bool shouldRepaint(_PitirPainter old) => old.t != t || old.mood != mood;
+  bool shouldRepaint(_PitirPainter old) => true;
 }
 
 // =================== patronlar ===================

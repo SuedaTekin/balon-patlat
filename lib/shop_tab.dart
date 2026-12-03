@@ -9,6 +9,8 @@ import 'game.dart';
 import 'progress.dart';
 import 'level_intro.dart';
 import 'skins.dart';
+import 'story.dart';
+import 'wardrobe.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -101,6 +103,8 @@ class _ShopTabState extends State<ShopTab> {
           childAspectRatio: 0.92,
           children: [for (final b in Booster.values) _boosterCard(b)],
         ),
+        const SizedBox(height: 20),
+        _wardrobeCard(),
         const SizedBox(height: 20),
         _title(
           Icons.palette_rounded,
@@ -595,6 +599,46 @@ class _ShopTabState extends State<ShopTab> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Pıtır'ın Gardırobu'na giriş kartı.
+  Widget _wardrobeCard() {
+    final have = outfits.where(Wardrobe.owned).length;
+    return GestureDetector(
+      onTap: () async {
+        Sfx.play('click');
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const WardrobeScreen()));
+        _done();
+      },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+        decoration: glassCard(border: const Color(0xFFFFD83D)),
+        child: Row(
+          children: [
+            const PitirAvatar(size: 84, mood: Mood.happy),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Pıtır'ın Gardırobu",
+                    style: outfit(18, w: FontWeight.w900, color: LP.gold),
+                  ),
+                  Text(
+                    'Şapka ve atkılar · $have/${outfits.length} kıyafet',
+                    style: jakarta(12, color: LP.muted),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: LP.gold, size: 30),
+          ],
+        ),
       ),
     );
   }

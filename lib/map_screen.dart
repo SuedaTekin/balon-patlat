@@ -10,6 +10,7 @@ import 'level_intro.dart';
 import 'audio.dart';
 import 'progress.dart';
 import 'story.dart';
+import 'wardrobe.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -677,7 +678,13 @@ class _MapTabState extends State<MapTab> {
                 p.dx < MediaQuery.sizeOf(context).width / 2 ? 92 : -92,
                 -6,
               ),
-          IgnorePointer(
+          GestureDetector(
+            onTap: () async {
+              await Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const WardrobeScreen()));
+              if (mounted) setState(() {});
+            },
             child: PitirAvatar(
               size: 70,
               mood:

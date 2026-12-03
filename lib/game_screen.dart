@@ -11,6 +11,7 @@ import 'progress.dart';
 import 'settings.dart';
 import 'skins.dart';
 import 'story.dart';
+import 'wardrobe.dart';
 import 'theme.dart';
 import 'tutorial.dart';
 import 'widgets.dart';
@@ -206,6 +207,9 @@ class _GameScreenState extends State<GameScreen>
   Mood _speechMood = Mood.happy;
   final _rnd = Random();
   bool _saidLowMoves = false, _saidDanger = false;
+
+  /// Patronu yenince kazanılan kıyafet (zafer ekranında gösterilir).
+  Outfit? _newOutfit;
 
   /// Patron öncesi konuşma adımı (-1: yok).
   int _dlgStep = -1;
@@ -502,7 +506,10 @@ class _GameScreenState extends State<GameScreen>
         final prev = Progress.bestScores[widget.level];
         _newBest = prev != null && game.score > prev;
         _reward = Progress.recordWin(widget.level, game.stars, game.score);
-        if (game.cfg.boss) Progress.addStat('boss');
+        if (game.cfg.boss) {
+          Progress.addStat('boss');
+          _newOutfit = Wardrobe.grantBoss(widget.level);
+        }
       }
       if (_tut != null) _finishTutorial();
       Sfx.haptic(3);
@@ -538,6 +545,7 @@ class _GameScreenState extends State<GameScreen>
     _adContinueUsed = false;
     _adDoubled = false;
     _endlessSaved = false;
+    _newOutfit = null;
     _saidLowMoves = false;
     _saidDanger = false;
     _speechT = 0;
@@ -1400,6 +1408,34 @@ class _GameScreenState extends State<GameScreen>
           ),
           const SizedBox(height: 10),
           _pitirLine(Mood.cheer, _winLine()),
+          if (_newOutfit != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF8A1F).withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFFF8A1F)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.checkroom_rounded,
+                    color: Color(0xFFFF8A1F),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Yeni kıyafet: ${_newOutfit!.name}!',
+                      style: outfit(14, color: const Color(0xFFFFC27A)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -3701,7 +3737,8 @@ class GamePainter extends CustomPainter {
       if (say != null) {
         drawSpeech(
           canvas,
-          pc - Offset(0, u * 1.0),
+          // şapka giyiliyse balon şapkanın üstünde
+          pc - Offset(0, Progress.pitirHat == 'yok' ? u * 1.0 : u * 1.75),
           say,
           u * 0.5,
           minX: size.width * 0.35,

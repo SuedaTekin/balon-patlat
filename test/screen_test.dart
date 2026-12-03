@@ -7,6 +7,7 @@ import 'package:balon_patlat/level_intro.dart';
 import 'package:balon_patlat/audio.dart';
 import 'package:balon_patlat/progress.dart';
 import 'package:balon_patlat/story.dart';
+import 'package:balon_patlat/wardrobe.dart';
 import 'package:balon_patlat/tutorial.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -331,5 +332,26 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
     expect(find.byType(StoryScreen), findsNothing);
+  });
+
+  testWidgets('gardırop: dene, satın al, giy', (t) async {
+    await phone(t);
+    Progress.ownedOutfits.clear();
+    Progress.pitirHat = 'yok';
+    Progress.coins = 1000;
+    await t.pumpWidget(const MaterialApp(home: WardrobeScreen()));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.takeException(), isNull);
+    final card = find.text('Parti Şapkası');
+    await t.ensureVisible(card);
+    await t.tap(card); // dener
+    await t.pump();
+    expect(Progress.pitirHat, 'yok');
+    expect(find.textContaining('SATIN AL'), findsOneWidget);
+    await t.tap(card); // satın alır
+    await t.pump();
+    expect(Progress.pitirHat, 'parti');
+    expect(Progress.coins, 500);
+    expect(find.text('GİYİLİ'), findsWidgets);
   });
 }

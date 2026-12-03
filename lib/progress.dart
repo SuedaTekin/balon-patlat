@@ -69,6 +69,11 @@ class Progress {
   /// Atıcı temaları (kozmetik) ve günün fırsatının alındığı gün.
   static String skin = 'altin';
   static final Set<String> ownedSkins = {'altin'};
+
+  /// Pıtır'ın gardırobu: giyilen şapka/atkı ve sahip olunan kıyafetler.
+  static String pitirHat = 'yok';
+  static String pitirScarf = 'kirmizi';
+  static final Set<String> ownedOutfits = {};
   static String dealDay = '';
 
   /// Kazanma serisi: art arda kazanılan bölüm sayısı. Kaybedince sıfırlanır.
@@ -226,6 +231,9 @@ class Progress {
     'endlessGames': endlessGames,
     'skin': skin,
     'ownedSkins': ownedSkins.toList(),
+    'pitirHat': pitirHat,
+    'pitirScarf': pitirScarf,
+    'ownedOutfits': ownedOutfits.toList(),
     'dealDay': dealDay,
     'dailyDoneDay': dailyDoneDay,
     'regionChests': regionChests.toList(),
@@ -292,6 +300,11 @@ class Progress {
       ..clear()
       ..add('altin')
       ..addAll([for (final x in (j['ownedSkins'] as List? ?? [])) '$x']);
+    pitirHat = j['pitirHat'] as String? ?? 'yok';
+    pitirScarf = j['pitirScarf'] as String? ?? 'kirmizi';
+    ownedOutfits
+      ..clear()
+      ..addAll([for (final x in (j['ownedOutfits'] as List? ?? [])) '$x']);
     dealDay = s('dealDay');
     dailyDoneDay = s('dailyDoneDay');
     regionChests
