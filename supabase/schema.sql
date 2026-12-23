@@ -350,3 +350,110 @@ begin
 end $$;
 
 grant execute on all functions in schema public to authenticated;
+
+-- ---------------------------------------------------------------------
+-- ÖLÇÜM (1.18.0): oturum ve bölüm olayları
+-- Uygulama yalnızca kendi kimliğiyle olay EKLER; okuyamaz.
+-- Raporlar "analytics" şemasındaki görünümlerdedir; API'ye açık değildir,
+-- yalnızca Supabase panelindeki SQL Editor'dan okunur:
+--   select * from analytics.retention;       -- ertesi gün / 7. gün dönüş
+--   select * from analytics.level_funnel;    -- bölüm bazında kazanma ve bırakma
+--   select * from analytics.daily;           -- günlük aktif oyuncu
+-- ---------------------------------------------------------------------
+create table if not exists public.analytics_events (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null default auth.uid() references auth.users on delete cascade,
+  name       text not null check (name ~ '^[a-z_]{2,40}$'),
+  level      int  check (level between 0 and 100000),
+  props      jsonb not null default '{}' check (pg_column_size(props) < 2000),
+  day        date not null,               -- cihazın yerel günü
+  client_ts  timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists analytics_user_day_idx on public.analytics_events (user_id, day);
+create index if not exists analytics_name_level_idx on public.analytics_events (name, level);
+
+alter table public.analytics_events enable row level security;
+drop policy if exists analytics_insert on public.analytics_events;
+create policy analytics_insert on public.analytics_events for insert to authenticated
+  with check (user_id = auth.uid());
+revoke select, update, delete on public.analytics_events from anon, authenticated;
+
+create schema if not exists analytics;
+revoke all on schema analytics from public, anon, authenticated;
+
+-- Oyuncunun ilk oturum günü (kohort). "yeni" = ilk oturumunda 1. bölümdeydi
+-- (ölçümden önce oynayan eski oyuncular ayrılır).
+create or replace view analytics.cohorts as
+  select distinct on (user_id)
+    user_id, day as d0,
+    coalesce((props->>'unlocked')::int, 1) <= 1 as is_new
+  from public.analytics_events
+  where name = 'session_start'
+  order by user_id, client_ts;
+
+-- Ertesi gün (D1) ve 7. gün (D7) dönüş oranı, ilk gün kohortlarına göre.
+-- Son 1 / 7 gündeki kohortların değeri henüz kesinleşmemiştir.
+create or replace view analytics.retention as
+  with act as (select distinct user_id, day from public.analytics_events),
+  u as (
+    select c.d0, c.is_new,
+      exists (select 1 from act a where a.user_id = c.user_id and a.day = c.d0 + 1) as r1,
+      exists (select 1 from act a where a.user_id = c.user_id and a.day = c.d0 + 7) as r7
+    from analytics.cohorts c
+  )
+  select d0 as cohort_day,
+    count(*) as players,
+    round(100.0 * count(*) filter (where r1) / count(*), 1) as d1_pct,
+    round(100.0 * count(*) filter (where r7) / count(*), 1) as d7_pct,
+    count(*) filter (where is_new) as new_players,
+    round(100.0 * count(*) filter (where is_new and r1)
+          / nullif(count(*) filter (where is_new), 0), 1) as new_d1_pct,
+    round(100.0 * count(*) filter (where is_new and r7)
+          / nullif(count(*) filter (where is_new), 0), 1) as new_d7_pct
+  from u group by d0 order by d0 desc;
+
+-- Bölüm hunisi (normal bölümler). dropped = en son bu bölümü denemiş,
+-- geçememiş ve 3 gündür oynamayan oyuncu: "burada bıraktı".
+create or replace view analytics.level_funnel as
+  with lv as (
+    select * from public.analytics_events
+    where level is not null and level > 0 and props->>'mode' = 'level'
+  ),
+  last_seen as (
+    select user_id, max(day) as last_day from public.analytics_events group by user_id
+  ),
+  top as (
+    select user_id, max(level) as level from lv where name = 'level_start' group by user_id
+  ),
+  dropped as (
+    select t.level, count(*) as n
+    from top t join last_seen s using (user_id)
+    where s.last_day < current_date - 3
+      and not exists (select 1 from lv w where w.user_id = t.user_id
+                      and w.level = t.level and w.name = 'level_win')
+    group by t.level
+  )
+  select lv.level,
+    count(distinct lv.user_id) filter (where name = 'level_start') as players,
+    count(*) filter (where name = 'level_start') as attempts,
+    count(*) filter (where name = 'level_win') as wins,
+    count(*) filter (where name = 'level_lose') as losses,
+    count(*) filter (where name = 'level_quit') as quits,
+    count(*) filter (where name = 'level_continue') as continues,
+    round(100.0 * count(*) filter (where name = 'level_win')
+          / nullif(count(*) filter (where name = 'level_start'), 0), 1) as win_pct,
+    coalesce(max(d.n), 0) as dropped
+  from lv left join dropped d on d.level = lv.level
+  group by lv.level order by lv.level;
+
+-- Günlük aktif oyuncu, oturum ve oynanan bölüm sayısı.
+create or replace view analytics.daily as
+  select day,
+    count(distinct user_id) as players,
+    count(*) filter (where name = 'session_start') as sessions,
+    count(*) filter (where name = 'level_start') as level_starts,
+    count(*) filter (where name = 'level_win') as level_wins
+  from public.analytics_events group by day order by day desc;
+
+revoke all on all tables in schema analytics from public, anon, authenticated;

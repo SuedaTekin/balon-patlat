@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ads.dart';
+import 'analytics.dart';
 import 'audio.dart';
 import 'billing.dart';
 import 'cloud/cloud.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await Progress.load();
   await Tips.load();
+  await Analytics.init();
   await Cloud.init();
   // sesler arka planda yüklenir; açılışı bekletmez
   Sfx.playMusic('menu');

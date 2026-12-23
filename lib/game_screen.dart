@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'ads.dart';
+import 'analytics.dart';
 import 'audio.dart';
 import 'game.dart';
 import 'level_intro.dart';
@@ -66,6 +67,17 @@ class _GameScreenState extends State<GameScreen>
   /// Bölgeye göre arka plan teması.
   late final FieldTheme _theme =
       widget.endless ? fieldThemes.last : themeForLevel(widget.level);
+
+  /// Bu denemenin ölçümü (başla / kazandı / kaybetti / bıraktı).
+  late final LevelRun _run = LevelRun(
+    widget.endless ? 0 : widget.level,
+    widget.endless ? 'endless' : (widget.daily ? 'daily' : 'level'),
+  );
+
+  int get _movesUsed => game.totalMoves - game.movesLeft;
+
+  /// Kazanılmadan biten denemeyi "bıraktı" olarak kaydeder.
+  void _logQuit() => _run.quit(movesUsed: _movesUsed, score: game.score);
 
   /// Sonsuz mod sonucu kaydedildi mi?
   bool _endlessSaved = false;
@@ -165,6 +177,7 @@ class _GameScreenState extends State<GameScreen>
       Progress.save();
     };
     _ticker = createTicker(_tick)..start();
+    _run.start();
     _intro =
         widget.endless
             ? (
@@ -498,6 +511,7 @@ class _GameScreenState extends State<GameScreen>
     }
     if (game.state == GameState.won && !_handledWin) {
       _handledWin = true;
+      _run.win(movesUsed: _movesUsed, score: game.score, stars: game.stars);
       if (widget.daily) {
         // günlük meydan okuma: bölüm ilerlemesine dokunmaz, ödülü ayrı
         _dailyReward = Progress.completeDaily();
@@ -522,7 +536,18 @@ class _GameScreenState extends State<GameScreen>
     }
     final lost =
         game.state == GameState.lostMoves || game.state == GameState.lostDanger;
-    if (lost && !_lostSfx) Sfx.play('lose');
+    if (lost && !_lostSfx) {
+      Sfx.play('lose');
+      if (widget.endless) {
+        _logQuit(); // sonsuz modda kaybetmek oyunun sonudur
+      } else {
+        _run.lose(
+          movesUsed: _movesUsed,
+          score: game.score,
+          reason: game.state == GameState.lostDanger ? 'danger' : 'moves',
+        );
+      }
+    }
     _lostSfx = lost;
     setState(() {});
   }
@@ -530,6 +555,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void dispose() {
     _saveEndless(); // sonsuz modda hangi yoldan çıkılırsa çıkılsın kaydet
+    _logQuit(); // kazanılmadan çıkıldıysa
     _ticker.dispose();
     // sonraki bölüme geçerken yeni ekran önce açılır; müzik oyunda kalsın
     if (--_open == 0) Sfx.playMusic('menu');
@@ -537,7 +563,9 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _restart() {
+    _logQuit();
     game.restart();
+    _run.start();
     _resetIdle();
     _handledWin = false;
     _newBest = false;
@@ -1712,6 +1740,7 @@ class _GameScreenState extends State<GameScreen>
                 Progress.coins >= price
                     ? () {
                       Progress.spend(price);
+                      _run.continued('coins');
                       Sfx.haptic(2);
                       Sfx.play('coin');
                       if (danger) {
@@ -1811,6 +1840,7 @@ class _GameScreenState extends State<GameScreen>
               label: danger ? 'ÜCRETSİZ KURTAR' : 'ÜCRETSİZ +5 HAMLE',
               onEarned: () {
                 setState(() => _adContinueUsed = true);
+                _run.continued('ad');
                 if (danger) {
                   game.rescue();
                 } else {
@@ -1948,6 +1978,7 @@ class _GameScreenState extends State<GameScreen>
               label: 'ÜCRETSİZ KURTAR',
               onEarned: () {
                 setState(() => _adContinueUsed = true);
+                _run.continued('ad');
                 game.rescue();
               },
             ),

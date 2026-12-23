@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../analytics.dart';
 import '../game.dart';
 import '../progress.dart';
 import 'config.dart';
@@ -135,6 +136,7 @@ class Cloud {
       await refreshProfile();
       await _reconcile();
       online = true;
+      Analytics.setSender(_sendEvents);
     } catch (e) {
       debugPrint('Bulut bağlantısı yok: $e');
       online = false;
@@ -181,6 +183,12 @@ class Cloud {
       }
     }
     await syncNow();
+  }
+
+  /// Ölçüm olaylarını yazar; kullanıcı kimliği sunucuda auth.uid() ile dolar.
+  static Future<void> _sendEvents(List<Map<String, dynamic>> rows) async {
+    if (uid == null) throw CloudError('Oturum yok');
+    await sb.from('analytics_events').insert(rows);
   }
 
   static void scheduleSync() {

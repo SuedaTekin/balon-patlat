@@ -42,3 +42,17 @@ Authentication → Emails → Templates:
 - Takım üyeliği, can yardımı ve takım sandığı sadece sunucu fonksiyonlarıyla (RPC) değişir.
 - Puanlar istemciden gönderildiği için hileye karşı tam koruma yoktur; yayında
   büyürse puan doğrulaması sunucuya (Edge Function) taşınmalı.
+
+## Ölçüm raporları (1.18.0)
+
+`schema.sql` dosyasını yeniden çalıştırınca `analytics_events` tablosu ve rapor görünümleri kurulur. Uygulama olayları yalnızca yazabilir, okuyamaz. Raporları SQL Editor'dan oku:
+
+```sql
+select * from analytics.retention;     -- ilk gün kohortuna göre ertesi gün (D1) ve 7. gün (D7) dönüş yüzdesi
+select * from analytics.level_funnel;  -- bölüm başına deneme, kazanma yüzdesi ve "burada bıraktı" sayısı
+select * from analytics.daily;         -- günlük aktif oyuncu, oturum, oynanan bölüm
+```
+
+- `new_d1_pct`: yalnızca ilk oturumunda 1. bölümde olan, yani gerçekten yeni oyuncular. Güncellemeyle gelen eski oyuncular `d1_pct` içinde de sayılır.
+- `dropped`: en son bu bölümü denemiş, geçememiş ve 3 gündür oynamayan oyuncu sayısı. Yüksekse o bölüm fazla zor demektir.
+- Son 1 günün D1 değeri ve son 7 günün D7 değeri henüz kesinleşmemiştir.
