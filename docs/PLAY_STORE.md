@@ -58,7 +58,7 @@ Renk körü modu ile her rengin kendi şekli var; ilk oyunda adım adım öğret
 **Etiketler:** Bubble shooter, Eşleştirme, Gündelik
 
 ## Grafikler
-- Uygulama ikonu 512×512: `build/icon/play_store_512.png` (`flutter test test/icon_gen_test.dart --dart-define=ICON=1` ile yeniden üretilir)
+- Uygulama ikonu 512×512: `build/icon/play_store_512.png` (`flutter test test/icon_gen_test.dart --dart-define=ICON=1` ile yeniden üretilir, `python tool/icon_mipmaps.py` Android simgelerine dağıtır)
 - Öne çıkan grafik 1024×500: hazırlanacak
 - Telefon ekran görüntüleri (en az 2, önerilen 4–8): harita, oyun, zafer, takım, mağaza, sıralama
 

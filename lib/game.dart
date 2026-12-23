@@ -201,7 +201,7 @@ class LevelConfig {
             ? max(0.57, 0.72 - (level - 32) * 0.0013)
             : max(0.52, 0.57 - (level - 300) * 0.00025);
     if (level > 10 && level % 10 == 1) s *= 1.08;
-    if (windy) s *= 1.06; // rüzgâr ıskalatır; biraz hamle payı
+    if (windy) s *= 1.08; // rüzgâr ıskalatır; biraz hamle payı
     s *= switch (kind) {
       LevelKind.hard => 0.96,
       LevelKind.superHard => 0.92,
@@ -292,9 +292,8 @@ class LevelConfig {
       !rescue;
 
   /// En sert rüzgârın topa verdiği yatay ivme (ekran genişliği/sn²):
-  /// 28. bölümde ~1.6, 300. bölümde 3.0. Dümdüz tavana atılan top en
-  /// sert esişte ~1.2–1.3 balon çapı kayar (top hızı da seviyeyle artar).
-  double get windMax => windy ? 1.5 + min(level, 300) / 200 : 0;
+  /// 28. bölümde ~3.4, 300. bölümde 5.2 (top hızı da seviyeyle artar).
+  double get windMax => windy ? 3.2 + min(level, 300) / 150 : 0;
 
   /// Top hızı (ekran genişliği/saniye), seviyeyle hafifçe artar.
   double get speedFactor => 3.4 + min(level, 150) * 0.010;
@@ -420,9 +419,9 @@ class BubbleGame {
     } else {
       e = _ease(windPeriod - p);
     }
-    // esiş gücü 0.65–1.0 arası, bölüm ve esişe göre sabit (tekrar oynanabilir)
+    // esiş gücü 0.8–1.0 arası, bölüm ve esişe göre sabit (tekrar oynanabilir)
     final h = sin((k + 1) * 12.9898 + cfg.level * 78.233) * 43758.5453;
-    final amp = 0.65 + 0.35 * (h - h.floorToDouble());
+    final amp = 0.8 + 0.2 * (h - h.floorToDouble());
     return (k.isEven ? 1.0 : -1.0) * amp * e;
   }
 

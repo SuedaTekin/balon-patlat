@@ -45,8 +45,8 @@ void main() {
     for (var z = 30; z < maxLevel; z += 10) {
       expect(windy.where((l) => l >= z && l < z + 10), isNotEmpty);
     }
-    expect(LevelConfig.forLevel(33).windMax, lessThan(1.7));
-    expect(LevelConfig.forLevel(298).windMax, greaterThan(2.9));
+    expect(LevelConfig.forLevel(33).windMax, lessThan(3.5));
+    expect(LevelConfig.forLevel(298).windMax, greaterThan(5.1));
   });
 
   test('günlük, sonsuz ve normal bölümlerde rüzgâr yok', () {
@@ -64,7 +64,7 @@ void main() {
     expect(g.windAt(1.9), 0);
     final first = g.windAt(4);
     final second = g.windAt(4 + BubbleGame.windPeriod);
-    expect(first.abs(), greaterThan(0.6));
+    expect(first.abs(), greaterThan(0.75));
     expect(first.sign, -second.sign);
     expect(g.windAt(BubbleGame.windPeriod + 1).abs(), 0); // yeniden sakin
     for (var t = 0.0; t < 60; t += 0.1) {
