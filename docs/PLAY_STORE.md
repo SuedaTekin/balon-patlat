@@ -60,7 +60,7 @@ Renk körü modu ile her rengin kendi şekli var; ilk oyunda adım adım öğret
 ## Grafikler
 - Uygulama ikonu 512×512: `build/icon/play_store_512.png` (`flutter test test/icon_gen_test.dart --dart-define=ICON=1` ile yeniden üretilir, `python tool/icon_mipmaps.py` Android simgelerine dağıtır)
 - Öne çıkan grafik 1024×500: hazırlanacak
-- Telefon ekran görüntüleri (en az 2, önerilen 4–8): harita, oyun, zafer, takım, mağaza, sıralama
+- Telefon ekran görüntüleri (en az 2, önerilen 4–8): `docs/screenshots/` (1134×2266, Play oranına uygun): oyun, rüzgâr, harita, zafer, gardırop, mağaza, etkinlik
 
 ## Yayın adımları
 1. **Play Console hesabı** aç (bir kerelik 25 $): https://play.google.com/console
