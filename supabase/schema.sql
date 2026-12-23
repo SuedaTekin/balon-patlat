@@ -351,6 +351,14 @@ end $$;
 
 grant execute on all functions in schema public to authenticated;
 
+-- Tablo izinleri açıkça verilir ("Grant API access to new tables
+-- automatically" kapalı projelerde de çalışsın). Satır erişimini RLS kısıtlar.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.saves, public.clans, public.clan_messages,
+  public.chest_claims, public.friendships
+  to authenticated;
+
 -- ---------------------------------------------------------------------
 -- ÖLÇÜM (1.18.0): oturum ve bölüm olayları
 -- Uygulama yalnızca kendi kimliğiyle olay EKLER; okuyamaz.
@@ -377,7 +385,8 @@ alter table public.analytics_events enable row level security;
 drop policy if exists analytics_insert on public.analytics_events;
 create policy analytics_insert on public.analytics_events for insert to authenticated
   with check (user_id = auth.uid());
-revoke select, update, delete on public.analytics_events from anon, authenticated;
+revoke all on public.analytics_events from anon, authenticated;
+grant insert on public.analytics_events to authenticated;
 
 create schema if not exists analytics;
 revoke all on schema analytics from public, anon, authenticated;
