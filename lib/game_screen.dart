@@ -117,6 +117,14 @@ class _GameScreenState extends State<GameScreen>
       return;
     }
     _idle += dt;
+    // rüzgârlı bölümde ipucu yalnızca sakinken (atış o an doğru gider)
+    if (!game.windCalmNow) {
+      if (game.hintAngle != null) {
+        game.hintAngle = null;
+        _hintTried = false;
+      }
+      return;
+    }
     if (_idle >= (tutAim ? 0.5 : hintDelay) && !_hintTried) {
       _hintTried = true;
       game.hintAngle = game.bestAim();
@@ -220,6 +228,11 @@ class _GameScreenState extends State<GameScreen>
   Mood _speechMood = Mood.happy;
   final _rnd = Random();
   bool _saidLowMoves = false, _saidDanger = false;
+
+  /// Rüzgâr uyarıları: önceki karedeki sakinlik ve söylenen uyarı sayısı
+  /// (deneme başına ilk birkaç değişimde konuşur, sonra susar).
+  bool _wasCalm = true;
+  int _windSays = 0;
 
   /// Patronu yenince kazanılan kıyafet (zafer ekranında gösterilir).
   Outfit? _newOutfit;
@@ -488,6 +501,19 @@ class _GameScreenState extends State<GameScreen>
           force: true,
         );
       }
+      if (game.cfg.windy) {
+        final calm = game.windCalmNow;
+        if (calm != _wasCalm && _windSays < 4) {
+          _windSays++;
+          _say(
+            calm
+                ? const ['Rüzgâr dindi, şimdi at!', 'Sakin, tam zamanı!']
+                : const ['Rüzgâr esiyor!', 'Dikkat, rüzgâr!'],
+            calm ? Mood.cheer : Mood.worried,
+          );
+        }
+        _wasCalm = calm;
+      }
       final dr = _dangerRows;
       if (dr <= 2 && !_saidDanger) {
         _saidDanger = true;
@@ -576,6 +602,8 @@ class _GameScreenState extends State<GameScreen>
     _newOutfit = null;
     _saidLowMoves = false;
     _saidDanger = false;
+    _wasCalm = true;
+    _windSays = 0;
     _speechT = 0;
     // başlangıç güçlendiricileri tek seferliktir; yeniden başlamada gelmez
     _startQueue.clear();
@@ -3155,6 +3183,7 @@ class GamePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = g.r;
     _bokeh(canvas, size);
+    if (g.cfg.windy) _windStreaks(canvas, size);
 
     // tehlike çizgisi (balonlar yaklaştıkça kırmızı nabız atar)
     final dy = g.dangerY;
@@ -3525,6 +3554,8 @@ class GamePainter extends CustomPainter {
       var dir = Offset(cos(g.aimAngle), sin(g.aimAngle));
       final step = r * 0.5;
       final dot = Paint();
+      // rüzgâr eserken çizgi soluklaşır: top yolundan sapacak
+      final gf = 1 - 0.75 * g.wind.abs();
       var bounces = 0;
       for (var i = 0; i < 200; i++) {
         pos += dir * step;
@@ -3561,7 +3592,8 @@ class GamePainter extends CustomPainter {
               canvas.drawCircle(
                 at,
                 r * 0.9,
-                Paint()..color = color.withValues(alpha: 0.18 + 0.1 * pulse),
+                Paint()
+                  ..color = color.withValues(alpha: (0.18 + 0.1 * pulse) * gf),
               );
               canvas.drawCircle(
                 at,
@@ -3569,14 +3601,14 @@ class GamePainter extends CustomPainter {
                 Paint()
                   ..style = PaintingStyle.stroke
                   ..strokeWidth = r * 0.12
-                  ..color = color.withValues(alpha: 0.65 + 0.3 * pulse),
+                  ..color = color.withValues(alpha: (0.65 + 0.3 * pulse) * gf),
               );
             }
           }
           break;
         }
         if (i % 3 == 0 && i > 3) {
-          dot.color = color.withValues(alpha: max(0.25, 0.95 - i / 260));
+          dot.color = color.withValues(alpha: max(0.25, 0.95 - i / 260) * gf);
           canvas.drawCircle(pos, r * (0.15 - min(i, 120) / 2400), dot);
         }
       }
@@ -3759,6 +3791,8 @@ class GamePainter extends CustomPainter {
     canvas.drawCircle(swapC, u * 0.45, Paint()..color = LP.surfaceHighest);
     _icon(canvas, Icons.sync_rounded, swapC, u * 0.6, LP.onSurface);
 
+    if (g.cfg.windy) _windGauge(canvas, g.nextPos - Offset(0, u * 1.75), u);
+
     // Pıtır: atıcının sağında oturur, olaylara tepki verir
     final mood = pitir;
     if (mood != null) {
@@ -3777,6 +3811,76 @@ class GamePainter extends CustomPainter {
           alpha: speechAlpha,
         );
       }
+    }
+  }
+
+  /// Rüzgâr göstergesi: yön oku ve güç çubuğu; sakinken yeşil "SAKİN".
+  void _windGauge(Canvas canvas, Offset c, double u) {
+    final w = g.wind;
+    final calm = g.windCalmNow;
+    final rect = Rect.fromCenter(center: c, width: u * 2.9, height: u * 0.95);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(u * 0.5));
+    final col = calm ? LP.emerald : Color.lerp(LP.cyan, LP.ruby, w.abs())!;
+    canvas.drawRRect(rr, Paint()..color = LP.bgDeep.withValues(alpha: 0.75));
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.06
+        ..color = col.withValues(alpha: 0.8),
+    );
+    _icon(canvas, Icons.air_rounded, c - Offset(u * 0.95, 0), u * 0.6, col);
+    final mid = c + Offset(u * 0.35, 0);
+    if (calm) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'SAKİN',
+          style: TextStyle(
+            color: col,
+            fontSize: u * 0.36,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.5,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, mid - Offset(tp.width / 2, tp.height / 2));
+      return;
+    }
+    // ok: gövde uzunluğu güce göre, ucu rüzgârın estiği yöne
+    final dir = w.sign;
+    final len = u * (0.45 + 0.75 * w.abs());
+    final a = mid - Offset(dir * len / 2, 0),
+        b = mid + Offset(dir * len / 2, 0);
+    final pen =
+        Paint()
+          ..color = col
+          ..strokeWidth = u * 0.13
+          ..strokeCap = StrokeCap.round;
+    canvas.drawLine(a, b, pen);
+    canvas.drawLine(b, b - Offset(dir * u * 0.28, u * 0.22), pen);
+    canvas.drawLine(b, b - Offset(dir * u * 0.28, -u * 0.22), pen);
+  }
+
+  /// Rüzgâr eserken alandan akan ince çizgiler.
+  void _windStreaks(Canvas canvas, Size size) {
+    final w = g.wind;
+    if (w.abs() < 0.05) return;
+    final pen =
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = g.r * 0.2;
+    for (var i = 0; i < 16; i++) {
+      final h = sin(i * 91.7) * 43758.5453;
+      final f = h - h.floorToDouble();
+      final y = size.height * (0.08 + 0.8 * ((i * 0.618) % 1.0));
+      final len = size.width * (0.1 + 0.12 * f) * (0.4 + 0.6 * w.abs());
+      final x =
+          ((f * size.width + g.time * size.width * (0.9 + f) * w) %
+              (size.width + len)) -
+          len / 2;
+      pen.color = Colors.white.withValues(alpha: (0.22 + 0.2 * f) * w.abs());
+      canvas.drawLine(Offset(x, y), Offset(x - len * w.sign, y), pen);
     }
   }
 

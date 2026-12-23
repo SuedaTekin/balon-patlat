@@ -3,6 +3,8 @@
 Flutter ile yazılmış Android bubble shooter oyunu.
 
 - **300 bölüm / 30 bölge**, bölüm ilerledikçe artan zorluk, taş balonlar, ZOR ve ÇOK ZOR bölümler
+- Rüzgârlı bölümler (28. bölümden itibaren): rüzgâr eser ve diner, uçan balonu yana iter
+- Ölçüm: oturum ve bölüm olayları, ertesi gün dönüş ve bölüm bırakma raporları (`supabase/KURULUM.md`)
 - 4 güçlendirici (Gökkuşağı, Ateş Topu, Lazer, +5 Hamle), kombo ve yıldız sistemi
 - Can sistemi, günlük şans çarkı, 7 günlük giriş serisi, günlük görevler
 - Supabase: misafir + e-posta hesabı, bulut kayıt, haftalık lig, genel ve arkadaş sıralaması, takımlar (sohbet, can isteme, haftalık sandık)
@@ -14,7 +16,7 @@ Flutter ile yazılmış Android bubble shooter oyunu.
 ```
 flutter pub get
 flutter analyze
-flutter test test/widget_test.dart test/screen_test.dart test/economy_test.dart test/levels_test.dart
+flutter test test/widget_test.dart test/screen_test.dart test/economy_test.dart test/levels_test.dart test/wind_test.dart test/analytics_test.dart
 flutter build apk --release --no-tree-shake-icons
 ```
 

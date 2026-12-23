@@ -201,6 +201,7 @@ class LevelConfig {
             ? max(0.57, 0.72 - (level - 32) * 0.0013)
             : max(0.52, 0.57 - (level - 300) * 0.00025);
     if (level > 10 && level % 10 == 1) s *= 1.08;
+    if (windy) s *= 1.06; // rüzgâr ıskalatır; biraz hamle payı
     s *= switch (kind) {
       LevelKind.hard => 0.96,
       LevelKind.superHard => 0.92,
@@ -279,6 +280,21 @@ class LevelConfig {
           : level < 250
           ? 5
           : 4;
+
+  /// Rüzgârlı bölüm: 28. bölümden itibaren sonu 3 ya da 8 ile biten normal
+  /// bölümler (zor, patron, kurtarma, günlük ve sonsuz modda yok).
+  bool get windy =>
+      seed == null &&
+      !endless &&
+      level >= 28 &&
+      level % 5 == 3 &&
+      kind == LevelKind.normal &&
+      !rescue;
+
+  /// En sert rüzgârın topa verdiği yatay ivme (ekran genişliği/sn²):
+  /// 28. bölümde ~1.6, 300. bölümde 3.0. Dümdüz tavana atılan top en
+  /// sert esişte ~1.2–1.3 balon çapı kayar (top hızı da seviyeyle artar).
+  double get windMax => windy ? 1.5 + min(level, 300) / 200 : 0;
 
   /// Top hızı (ekran genişliği/saniye), seviyeyle hafifçe artar.
   double get speedFactor => 3.4 + min(level, 150) * 0.010;
@@ -381,6 +397,39 @@ class BubbleGame {
   final Map<int, int> _shotColors = {};
 
   double get speed => width * cfg.speedFactor;
+
+  /// Rüzgâr döngüsü (sn): 2 sn sakin, 1 sn artar, 3 sn eser, 1 sn diner.
+  /// Her esişte yön değişir, gücü de esişten esişe biraz farklıdır.
+  static const windPeriod = 7.0;
+  static const windCalm = 2.0;
+
+  /// O anki rüzgâr: -1 (sola) … 1 (sağa); rüzgârsız bölümde 0.
+  double get wind => windAt(time);
+
+  double windAt(double t) {
+    if (!cfg.windy) return 0;
+    final k = (t / windPeriod).floor();
+    final p = t - k * windPeriod;
+    double e;
+    if (p < windCalm) {
+      e = 0;
+    } else if (p < windCalm + 1) {
+      e = _ease(p - windCalm);
+    } else if (p < windPeriod - 1) {
+      e = 1;
+    } else {
+      e = _ease(windPeriod - p);
+    }
+    // esiş gücü 0.65–1.0 arası, bölüm ve esişe göre sabit (tekrar oynanabilir)
+    final h = sin((k + 1) * 12.9898 + cfg.level * 78.233) * 43758.5453;
+    final amp = 0.65 + 0.35 * (h - h.floorToDouble());
+    return (k.isEven ? 1.0 : -1.0) * amp * e;
+  }
+
+  static double _ease(double x) => x * x * (3 - 2 * x);
+
+  /// Rüzgâr şu an sakin mi (nişan çizgisi tam doğru)?
+  bool get windCalmNow => wind.abs() < 0.05;
   int get shotsUntilRow => rowEvery - missCount;
 
   /// Sonsuz modda inen sıra sayısı (puan tablosunda da gösterilir).
@@ -688,7 +737,8 @@ class BubbleGame {
       ..bossCenter = bossCenter
       ..bossHp = bossHp
       ..bossMaxHp = bossMaxHp
-      ..bossShots = bossShots;
+      ..bossShots = bossShots
+      ..time = time;
   }
 
   /// İpucu: sıradaki topla en çok balon eksilten nişan açısını bulur
@@ -913,7 +963,10 @@ class BubbleGame {
     final h = dt / steps;
     var pos = bp;
     var vel = ballVel;
+    // rüzgâr uçan topu yana iter
+    final push = cfg.windy ? wind * cfg.windMax * width * h : 0.0;
     for (var i = 0; i < steps; i++) {
+      if (push != 0) vel += Offset(push, 0);
       pos += vel * h;
       if (pos.dx < r) {
         pos = Offset(r, pos.dy);

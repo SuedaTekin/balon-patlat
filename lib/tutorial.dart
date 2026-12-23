@@ -30,7 +30,7 @@ class Tips {
     }
     // Bu sürümden önce oynayanlar: geçtikleri türleri yeniden anlatma.
     for (final t in bubbleTips) {
-      if (Progress.unlocked > t.level) seen.add(t.id);
+      if (Progress.unlocked > t.level && t.id != 'wind') seen.add(t.id);
     }
     if (Progress.unlocked > 1) seen.add(tutorial);
     await p.setStringList('tips', seen.toList());
@@ -157,7 +157,33 @@ final List<BubbleTip> bubbleTips = [
     isChain,
     (c, o, r, t) => GamePainter.drawChain(c, o, r, bubbleColors[3]),
   ),
+  BubbleTip(
+    'wind',
+    28,
+    'RÜZGÂRLI BÖLÜM',
+    'Rüzgâr uçan balonu yana iter ve nişan çizgisi soluklaşır. Göstergede '
+        '"SAKİN" yazınca at ya da rüzgârın tersine nişan al!',
+    const Color(0xFF7FE7FF),
+    (v) => false, // ızgarada değil, bölümün kendisinde
+    _drawWindTip,
+  ),
 ];
+
+/// Rüzgâr kartı önizlemesi: rüzgârda yana kayan balon ve akan çizgiler.
+void _drawWindTip(Canvas canvas, Offset c, double r, double t) {
+  final sway = sin(t * 2.2);
+  final pen =
+      Paint()
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = r * 0.12;
+  for (var i = 0; i < 4; i++) {
+    final y = c.dy - r * 0.9 + i * r * 0.6;
+    final x = c.dx - r * 1.6 + ((t * 1.6 + i * 0.37) % 1.0) * r * 3.2;
+    pen.color = Colors.white.withValues(alpha: 0.25 + 0.1 * i);
+    canvas.drawLine(Offset(x, y), Offset(x - r * 0.7, y), pen);
+  }
+  drawBubble(canvas, c + Offset(sway * r * 0.35, 0), r * 0.8, bubbleColors[2]);
+}
 
 /// Izgarada bulunan ve henüz tanıtılmamış balon türleri.
 List<BubbleTip> pendingTips(BubbleGame g) {
@@ -170,10 +196,13 @@ List<BubbleTip> pendingTips(BubbleGame g) {
       }
     }
   }
+  if (g.cfg.windy) present.add('wind');
   // Türün çıktığı bölümü çoktan geçmiş oyuncuya (ör. buluttan ilerlemesi
   // sonradan gelen) eski türler yeniden anlatılmaz.
+  // Rüzgâr hariç: rüzgârlı bölümler her bölgede var ve 1.19.0'da geldi;
+  // ilerlemiş oyuncu da ilk rüzgârlı bölümünde kartı görsün.
   for (final t in bubbleTips) {
-    if (Progress.unlocked > t.level + 10) Tips.mark(t.id);
+    if (t.id != 'wind' && Progress.unlocked > t.level + 10) Tips.mark(t.id);
   }
   return [
     for (final t in bubbleTips)

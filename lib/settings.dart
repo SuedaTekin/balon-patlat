@@ -10,7 +10,7 @@ import 'story.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const appVersion = '1.18.0';
+const appVersion = '1.19.0';
 
 Future<void> showSettings(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _SettingsDialog());

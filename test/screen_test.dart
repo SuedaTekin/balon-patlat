@@ -289,6 +289,31 @@ void main() {
     expect(find.text('ŞİŞKO ŞİŞİRGEÇ'), findsNothing);
   });
 
+  testWidgets('rüzgârlı bölüm: tanıtım kartı, sonra rüzgâr göstergesi', (
+    t,
+  ) async {
+    await phone(t);
+    Progress.unlocked = 300; // ilerlemiş oyuncu da rüzgâr kartını görür
+    Tips.seen.addAll(bubbleTips.map((e) => e.id).where((id) => id != 'wind'));
+    await t.pumpWidget(const MaterialApp(home: GameScreen(level: 33)));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('RÜZGÂRLI BÖLÜM'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 400)); // kart açılış animasyonu
+    await t.tap(find.text('ANLADIM'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(Tips.has('wind'), isTrue);
+    final state = t.state(find.byType(GameScreen)) as dynamic;
+    final BubbleGame g = state.game;
+    expect(g.windCalmNow, isTrue);
+    // esişe kadar oynat (göstergeler, çizgiler, Pıtır'ın uyarısı çizilsin)
+    // (oyun karede en çok 1/30 sn ilerler)
+    for (var i = 0; i < 200 && g.windCalmNow; i++) {
+      await t.pump(const Duration(milliseconds: 33));
+    }
+    expect(g.wind.abs(), greaterThan(0.05));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('zincirli balon bölümü renk körü modunda çizilir', (t) async {
     await phone(t);
     Progress.unlocked = 151;
